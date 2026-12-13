@@ -1,5 +1,9 @@
-import type { DueAlert } from '../../shared/reportlib/dueAlerts.js'
-import type { InvoiceItem, Invoice, Party, Product, Payment, Expense } from '../../shared/reportlib/model.js'
+import type { DueAlert } from './dueAlerts'
+import type { InvoiceItem, Invoice, Party, Product, Payment, Expense } from './model'
+import type { ListedDoc, DocKind } from './documents'
+import type { ListedPurchase } from './purchases'
+import type { InvoiceBalance } from './ledger'
+import type { PartyStatement } from './reports'
 export type { InvoiceItem, Invoice, Party, Product, Payment, Expense }
 export type Session = { token: string; user: { name?: string; email?: string; id?: string; phone?: string; role?: string; provider?: string }; businessId?: string; business?: Business; staff?: { id: string; name?: string; phone?: string; role?: string; roleTitle?: string; permissions?: string[] } }
 export type Business = { id: string; name: string; gstin?: string | null; address?: string | null; city?: string | null; state?: string | null; pinCode?: string | null; phone?: string | null; email?: string | null; taxRegistered?: boolean; invoicePrefix?: string | null; invoiceSequence?: number | null; ownerName?: string | null; pan?: string | null; country?: string | null; website?: string | null; industry?: string | null; compositionScheme?: boolean; allowNegativeStock?: boolean; fyStart?: string | null; subscriptionTier?: string | null; subscriptionStatus?: string | null; subscriptionExpiresAt?: string | null; [key: string]: unknown }
@@ -256,6 +260,15 @@ export const api = {
   /** Reserves the next bill number. The server hands numbers out one at a time, so the web and every phone share one series and can never issue the same number. */
   nextInvoiceNumber(prefix?: string | null) { return request<{ number: string; sequence: number }>('/api/v1/invoice-numbers/next', { method: 'POST', body: JSON.stringify({ prefix: prefix ?? null }) }) },
   /** Whether a number typed by hand is free on every device. */
+  peekInvoiceNumber(prefix?: string | null) { return request<{ number: string }>(`/api/v1/invoice-numbers/peek${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`).then(data => data.number) },
+  /** Bill maths on the server (lib/calc.ts wraps this with its types). */
+  calc(input: object) { return request<unknown>('/api/v1/calc', { method: 'POST', body: JSON.stringify(input) }) },
+  purchaseList() { return request<{ bills: ListedPurchase[]; nextNumber: string }>('/api/v1/lists/purchases') },
+  paymentList() { return request<{ payments: Payment[] }>('/api/v1/lists/payments').then(data => data.payments) },
+  documentList(kind: DocKind) { return request<{ docs: ListedDoc[]; numbers: string[]; nextNumber: string; counts: Record<DocKind, number> }>(`/api/v1/lists/documents?kind=${kind}`) },
+  invoiceBalances() { return request<{ balances: Record<string, InvoiceBalance> }>('/api/v1/lists/invoice-balances').then(data => data.balances) },
+  partyBalances(type: 'customer' | 'supplier') { return request<{ balances: Record<string, number> }>(`/api/v1/lists/parties?type=${type}`).then(data => data.balances) },
+  partyStatement(type: 'customer' | 'supplier', partyId: string) { return request<PartyStatement>(`/api/v1/lists/party-statement?type=${type}&partyId=${encodeURIComponent(partyId)}`) },
   checkInvoiceNumber(number: string) { return request<{ available: boolean }>(`/api/v1/invoice-numbers/check?number=${encodeURIComponent(number)}`) },
   invoiceNumbers() { return request<{ numbers: { id: string; number: string }[] }>('/api/v1/lists/invoice-numbers').then(data => data.numbers) },
   /** The reminders bell: bills due, expiring stock and stock below zero, worked out on the server. */
@@ -312,3 +325,5 @@ export const api = {
 }
 
 export function businessQueryKey(businessId: string | undefined, resource: string) { return ['business-data', businessId ?? 'none', resource] as const }
+/** Every query for one business: refreshed after a save, since balances, lists and reports built by the server all move together. */
+export function businessDataKey(businessId: string | undefined) { return ['business-data', businessId ?? 'none'] as const }

@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText, Minus, PackageSearch, Plus, Trash2, UserRound, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Party, type Product } from '../../lib/api'
 import { rupeesToPaise } from '../../lib/billing'
-import { computeDoc, DOC_CONFIG, docToDraftLines, itemsPayload, nextDocNumber, type Doc, type DocKind, type DraftLine } from '../../lib/documents'
+import { DOC_CONFIG, type DocKind, type DraftLine, type ListedDoc } from '../../lib/documents'
+import { calc, useCalc, type DocTotals, type DocumentCalc } from '../../lib/calc'
 import { indiaToday, newUid, pushRecord, refUid } from '../../lib/sync'
-import { invoiceBalances } from '../../lib/ledger'
 import { ProductPicker } from '../sales/NewInvoice'
 import { Sk } from '../../components/Skeleton'
 import '../sales/NewInvoice.css'
@@ -24,8 +24,10 @@ type Line = { key: string; productUid: string | null; name: string; hsn?: string
  * Saves the same txn_* record the app's builder screens queue, so every phone stores an identical copy
  * (and, for purchase orders and notes, applies the stock and account effects itself).
  */
-export function DocBuilder({ business, kind, existing, existingNumbers, onClose, onSaved }: {
-  business: Business; kind: DocKind; existing?: Doc; existingNumbers: string[]; onClose: () => void; onSaved: (message: string) => void
+const NO_TOTALS: DocTotals = { lines: [], subtotal: 0, discount: 0, taxable: 0, tax: 0, cgst: 0, sgst: 0, igst: 0, total: 0, interState: false }
+
+export function DocBuilder({ business, kind, existing, existingNumbers, nextNumber, onClose, onSaved }: {
+  business: Business; kind: DocKind; existing?: ListedDoc; existingNumbers: string[]; nextNumber: string; onClose: () => void; onSaved: (message: string) => void
 }) {
   const config = DOC_CONFIG[kind]
   const isReturn = kind === 'credit_note' || kind === 'debit_note'
@@ -33,9 +35,9 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
   const parties = useQuery({ queryKey: businessQueryKey(business.id, config.party === 'customer' ? 'customers' : 'suppliers'), queryFn: config.party === 'customer' ? api.customers : api.suppliers, staleTime: 20_000 })
   const products = useQuery({ queryKey: businessQueryKey(business.id, 'products'), queryFn: api.products, staleTime: 20_000 })
   const invoices = useQuery({ queryKey: businessQueryKey(business.id, 'invoices'), queryFn: api.invoices, staleTime: 20_000, enabled: kind === 'credit_note' || isChallan })
-  const payments = useQuery({ queryKey: businessQueryKey(business.id, 'payments'), queryFn: api.payments, staleTime: 20_000, enabled: kind === 'credit_note' })
+  const balanceQuery = useQuery({ queryKey: businessQueryKey(business.id, 'invoice-balances'), queryFn: api.invoiceBalances, staleTime: 20_000, enabled: kind === 'credit_note' })
 
-  const [number, setNumber] = useState(existing?.number ?? nextDocNumber(config.prefix, existingNumbers))
+  const [number, setNumber] = useState(existing?.number ?? nextNumber)
   const [date, setDate] = useState(existing?.date || indiaToday())
   const [secondDate, setSecondDate] = useState(existing?.secondDate ?? '')
   const [partyId, setPartyId] = useState('')
@@ -46,7 +48,7 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
   const [vehicle, setVehicle] = useState(existing?.vehicleNo ?? '')
   const [proforma, setProforma] = useState(!!existing?.isProforma)
   const [notes, setNotes] = useState(existing?.notes ?? '')
-  const [lines, setLines] = useState<Line[]>(() => (existing ? docToDraftLines(existing) : []).map(line => ({ key: newUid(), productUid: line.productUid, name: line.name, hsn: line.hsn, unit: line.unit, quantity: String(line.quantity), price: toInput(line.price), discountPercent: line.discountPercent ? String(line.discountPercent) : '', gstRate: line.gstRate })))
+  const [lines, setLines] = useState<Line[]>(() => (existing?.draftLines ?? []).map(line => ({ key: newUid(), productUid: line.productUid, name: line.name, hsn: line.hsn, unit: line.unit, quantity: String(line.quantity), price: toInput(line.price), discountPercent: line.discountPercent ? String(line.discountPercent) : '', gstRate: line.gstRate })))
   const [saving, setSaving] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [error, setError] = useState('')
@@ -65,13 +67,16 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
   const productList = (products.data ?? []).filter(item => !item.inactive)
 
   const partyInvoices = (invoices.data ?? []).filter(invoice => party && (invoice.customerId === party.id || invoice.customerName === party.name) && invoice.status?.toLowerCase() !== 'cancelled')
-  const balances = invoiceBalances(invoices.data ?? [], payments.data ?? [])
+  const balances = balanceQuery.data ?? {}
   const linkedInvoice = partyInvoices.find(invoice => invoice.id === invoiceId)
 
   const parsed = lines.map(line => ({ line, quantity: qty(line.quantity), price: rupeesToPaise(line.price), discountPercent: isChallan ? 0 : pct(line.discountPercent) }))
   const lineErrors = parsed.some(item => item.quantity === null || item.price === null || item.discountPercent === null)
   const drafts: DraftLine[] = lineErrors ? [] : parsed.map(item => ({ productUid: item.line.productUid, name: item.line.name, hsn: item.line.hsn, unit: item.line.unit, quantity: item.quantity!, price: item.price!, gstRate: isChallan ? 0 : item.line.gstRate, discountPercent: item.discountPercent! }))
-  const totals = computeDoc(drafts, { gst: config.gst, businessState: business.state, partyState: party?.state })
+  // The server works out the line and document totals (GST split, discounts).
+  const calcInput: DocumentCalc | null = lineErrors || !drafts.length ? null : { op: 'document', kind, gst: config.gst, businessState: business.state ?? null, partyState: party?.state ?? null, lines: drafts }
+  const figures = useCalc(calcInput)
+  const totals = figures.data?.totals ?? NO_TOTALS
 
   const problems: string[] = []
   if (!number.trim()) problems.push(`Enter the ${config.short.toLowerCase()} number.`)
@@ -96,10 +101,18 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
 
   const save = async () => {
     setAttempted(true)
-    if (problems.length || !party) return
+    if (problems.length || !party || !calcInput) return
     setSaving(true)
     setError('')
-    const items = itemsPayload(kind, totals.lines)
+    // Saved with exactly what the server works out for what is on screen now.
+    let fresh: Awaited<ReturnType<typeof calc<DocumentCalc>>>
+    try { fresh = await calc(calcInput) } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : `Could not work out the ${config.short.toLowerCase()} total. Check your connection and try again.`)
+      setSaving(false)
+      return
+    }
+    const { totals, items } = fresh
+    if (kind === 'credit_note' && linkedInvoice && totals.total > linkedInvoice.total) { setError(`The note cannot be more than invoice ${linkedInvoice.number} (${money(linkedInvoice.total)}).`); setSaving(false); return }
     const partyUid = refUid(business.id, party)
     const customer = { customer_uid: partyUid, customer_name: party.name, billing_address: party.billingAddress || party.address || null, customer_phone: party.phone || null, customer_gstin: party.gstin || null }
     const base = existing ? { ...existing.raw } : {}
@@ -141,7 +154,7 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
             {loading ? <Sk h={46} r={10} /> : <div className="ni-grid ni-grid-2">
               <label className="ni-field"><span>{config.party === 'customer' ? 'Customer' : 'Supplier'}</span><select value={effectivePartyId} aria-invalid={attempted && !party} onChange={event => { setPartyId(event.target.value); setInvoiceId('') }}><option value="">Select…</option>{partyList.map(item => <option key={item.id} value={item.id}>{item.name}{item.phone ? ` · ${item.phone}` : ''}</option>)}</select></label>
               {party ? <div className="ni-party"><b>{party.name}</b><small>{[party.phone, party.gstin && `GSTIN ${party.gstin}`, party.city || party.state].filter(Boolean).join(' · ') || 'No contact details'}</small></div> : <span />}
-              {kind === 'credit_note' && party && <label className="ni-field"><span>Against invoice <em>Optional</em></span><select value={invoiceId} onChange={event => setInvoiceId(event.target.value)}><option value="">Not linked</option>{partyInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} · {money(invoice.total)}{balances.get(invoice.id)?.outstanding ? ` · ${money(balances.get(invoice.id)!.outstanding)} due` : ''}</option>)}</select></label>}
+              {kind === 'credit_note' && party && <label className="ni-field"><span>Against invoice <em>Optional</em></span><select value={invoiceId} onChange={event => setInvoiceId(event.target.value)}><option value="">Not linked</option>{partyInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} · {money(invoice.total)}{balances[invoice.id]?.outstanding ? ` · ${money(balances[invoice.id].outstanding)} due` : ''}</option>)}</select></label>}
               {isReturn && <label className="ni-field"><span>Reason <em>Optional</em></span><input value={reason} onChange={event => setReason(event.target.value)} placeholder={kind === 'credit_note' ? 'Damaged, wrong item…' : 'Defective, excess supply…'} /></label>}
               {isChallan && <><label className="ni-field"><span>Delivery address <em>Optional</em></span><input value={address} onChange={event => setAddress(event.target.value)} placeholder={party?.shippingAddress || party?.address || ''} /></label><label className="ni-field"><span>Transport details <em>Optional</em></span><input value={transport} onChange={event => setTransport(event.target.value)} placeholder="Courier, LR number…" /></label></>}
               {kind === 'quotation' && <label className="ni-check"><input type="checkbox" checked={proforma} onChange={event => setProforma(event.target.checked)} /> Proforma invoice</label>}
@@ -172,7 +185,7 @@ export function DocBuilder({ business, kind, existing, existingNumbers, onClose,
           <section className="ni-card"><label className="ni-field"><span>Notes <em>Optional</em></span><textarea rows={2} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Terms, delivery details or other notes" /></label></section>
         </div>
 
-        <aside className="ni-side"><section className="ni-summary">
+        <aside className="ni-side"><section className="ni-summary" aria-busy={!!calcInput && !figures.current} data-stale={!!calcInput && !figures.current ? '' : undefined}>{figures.failed && <p className="ni-calc-error" role="status">Could not work out the totals. Check your connection.</p>}
           <h3>Summary</h3>
           {!isChallan && <div className="ni-row"><span>Taxable value</span><b>{money(totals.subtotal)}</b></div>}
           {!isChallan && totals.discount > 0 && <div className="ni-row"><span>Discount given</span><b>− {money(totals.discount)}</b></div>}

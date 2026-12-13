@@ -34,9 +34,24 @@ To deploy by hand (AWS CLI logged in): `npm run build`, then `bash scripts/check
 
 **Rollback:** Amplify console > billket-web > main > Deployments > choose an earlier deployment > Redeploy.
 
-## Shared calculation code
+## Money maths lives on the server
 
-`shared/reportlib/` holds the report, dashboard, ledger and GST maths. The API server uses the same code (`backend/src/reportlib` in the main Billket repo), so the web shows exactly the figures the server and the phone app work out. **When you change a file here, make the same change on the server, and the other way round.** Otherwise the web and the app will show different numbers.
+The web does no bill or report maths of its own. GST, discounts, rounding, totals, balances, statements,
+reports, GST returns, Home figures and Tally exports are all worked out by the API server
+(`backend/src/reportlib` in the main Billket repo) and the web shows what it returns:
+
+- **Forms** (new bill, estimates/orders/notes, purchases, payment split) send what is typed to
+  `POST /api/v1/calc` a moment after typing stops, and once more on save. The saved record carries exactly
+  the server's figures. See `src/lib/calc.ts`.
+- **Lists** come ready-made: `/api/v1/lists/purchases`, `payments`, `documents`, `invoice-balances`,
+  `parties`, `party-statement`, `invoices`.
+- **Reports** come from `/api/v1/reports/:id` and Home from `/api/v1/reports/dashboard`.
+
+To change how something is calculated, change it on the server only. The web picks it up with no change here.
+
+What the web still keeps: labels and state names (`src/lib/billing.ts`), reading typed rupees into paise,
+report date ranges and CSV export (`src/lib/reports.ts`), and the cash/bank balances on the Bank page
+(`src/lib/banking.ts`, web-only, the server has no copy).
 
 ## Hosting notes
 

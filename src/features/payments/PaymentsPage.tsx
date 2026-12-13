@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, CheckCircle2, CircleAlert, CreditCard, ReceiptText, RefreshCw, Search, WalletCards, X } from 'lucide-react'
-import { api, businessQueryKey } from '../../lib/api'
+import { api, businessDataKey, businessQueryKey } from '../../lib/api'
 import { pullBusinessChanges } from '../../lib/sync'
 import { buildFinanceActivity, filterFinanceActivity, summarizeFinanceActivity, type FinancePeriod, type PaymentFilter } from './paymentsView'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
 import { PaymentForm } from './PaymentForm'
-import { purchasePaidFromLog, purchasesOf } from '../../lib/purchases'
-import { withPaymentsAtBilling } from '../../lib/reports'
-import { useSyncLog } from '../../lib/syncLog'
 import { ExpenseForm } from './ExpenseForm'
 import './PaymentsPage.css'
 
@@ -30,12 +27,11 @@ export function PaymentsPage({ businessId, businessName }: { businessId: string;
   const [form, setForm] = useState<'in' | 'out' | 'expense' | null>(null)
   const [notice, setNotice] = useState('')
   const client = useQueryClient()
-  const paymentKey = useMemo(() => businessQueryKey(businessId, 'payments'), [businessId])
+  // Payments as the server lists them, with money taken with a bill (or paid with a purchase) included.
+  const paymentKey = useMemo(() => businessQueryKey(businessId, 'payment-list'), [businessId])
   const expenseKey = useMemo(() => businessQueryKey(businessId, 'expenses'), [businessId])
-  const payments = useQuery({ queryKey: paymentKey, queryFn: api.payments, enabled: !!businessId, staleTime: 20_000 })
+  const payments = useQuery({ queryKey: paymentKey, queryFn: api.paymentList, enabled: !!businessId, staleTime: 20_000 })
   const expenses = useQuery({ queryKey: expenseKey, queryFn: api.expenses, enabled: !!businessId, staleTime: 20_000 })
-  const invoices = useQuery({ queryKey: businessQueryKey(businessId, 'invoices'), queryFn: api.invoices, enabled: !!businessId, staleTime: 20_000 })
-  const log = useSyncLog(businessId)
 
   useEffect(() => {
     let active = true
@@ -44,7 +40,7 @@ export function PaymentsPage({ businessId, businessName }: { businessId: string;
         await pullBusinessChanges(businessId, page => {
           if (!active) return
           const entities = new Set(page.changes.map(change => change.entity.toLowerCase()))
-          if (['payment', 'payments'].some(entity => entities.has(entity))) void client.invalidateQueries({ queryKey: paymentKey })
+          if (['payment', 'payments', 'invoice', 'invoices', 'purchase', 'purchases'].some(entity => entities.has(entity))) void client.invalidateQueries({ queryKey: paymentKey })
           if (['expense', 'expenses', 'purchase', 'purchases'].some(entity => entities.has(entity))) void client.invalidateQueries({ queryKey: expenseKey })
         })
       } catch { /* Keep the current view and retry on the next sync poll. */ }
@@ -54,18 +50,14 @@ export function PaymentsPage({ businessId, businessName }: { businessId: string;
     return () => { active = false; window.clearInterval(timer) }
   }, [businessId, client, expenseKey, paymentKey])
 
-  // Money taken with a bill (or paid with a purchase) on a phone is stored on that bill; show it as the app does.
-  const allRows = useMemo(() => {
-    const purchases = purchasesOf(expenses.data ?? EMPTY_EXPENSES, payments.data ?? EMPTY_PAYMENTS, purchasePaidFromLog(log.data?.records))
-    return buildFinanceActivity(withPaymentsAtBilling(invoices.data ?? [], purchases, payments.data ?? EMPTY_PAYMENTS), expenses.data ?? EMPTY_EXPENSES)
-  }, [payments.data, expenses.data, invoices.data, log.data])
+  const allRows = useMemo(() => buildFinanceActivity(payments.data ?? EMPTY_PAYMENTS, expenses.data ?? EMPTY_EXPENSES), [payments.data, expenses.data])
   const summaryRows = useMemo(() => filterFinanceActivity(allRows, '', 'all', period, getNow()), [allRows, period])
   const visibleRows = useMemo(() => filterFinanceActivity(allRows, search, filter, period, getNow()), [allRows, filter, period, search])
   const summary = summarizeFinanceActivity(summaryRows)
   const loading = payments.isLoading || expenses.isLoading
   const fetching = payments.isFetching || expenses.isFetching
   const hasError = payments.error || expenses.error
-  const done = (message: string) => { setForm(null); setNotice(`${message} Your phones apply it on their next sync.`); void client.invalidateQueries({ queryKey: paymentKey }); void client.invalidateQueries({ queryKey: expenseKey }) }
+  const done = (message: string) => { setForm(null); setNotice(`${message} Your phones apply it on their next sync.`); void client.invalidateQueries({ queryKey: businessDataKey(businessId) }) }
   const retry = () => { void Promise.all([payments.refetch(), expenses.refetch()]) }
 
   return <div className="finance-page">

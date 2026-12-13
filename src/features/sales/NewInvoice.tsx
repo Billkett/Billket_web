@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Minus, PackageSearch, Plus, ReceiptIndianRupee, ScanBarcode, Search, Trash2, UserRound, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Invoice, type Party, type Product } from '../../lib/api'
-import { calculateQuote, isSameState, nextInvoiceNumber, PAYMENT_MODES, resolveInvoiceStatus, rupeesToPaise, STATE_NAMES, type QuoteResult } from '../../lib/billing'
+import { PAYMENT_MODES, rupeesToPaise, STATE_NAMES } from '../../lib/billing'
+import { calc, useCalc, type InvoiceCalc } from '../../lib/calc'
 import { indiaToday, pushBusinessChanges, refUid } from '../../lib/sync'
 import { Sk } from '../../components/Skeleton'
 import { CameraScanner } from '../../components/CameraScanner'
@@ -46,10 +47,11 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
   const customers = (customersQuery.data ?? EMPTY_PARTIES).filter(customer => !customer.inactive)
   const products = (productsQuery.data ?? EMPTY_PRODUCTS).filter(product => !product.inactive)
 
-  const suggestedNumber = useMemo(() => nextInvoiceNumber(business.invoicePrefix, invoices.map(invoice => invoice.number), Number(business.invoiceSequence) || 0), [business.invoicePrefix, business.invoiceSequence, invoices])
-  const [number, setNumber] = useState(editing?.number ?? suggestedNumber)
-  // The number shown is a preview unless it was typed; the real one is taken from the server on save.
+  // The number shown is a preview from the server unless it was typed; the real one is taken from the server on save.
+  const [typedNumber, setNumber] = useState(editing?.number ?? '')
   const [numberTyped, setNumberTyped] = useState(false)
+  const peek = useQuery({ queryKey: [...businessQueryKey(business.id, 'invoice-number-peek'), business.invoicePrefix ?? ''], queryFn: () => api.peekInvoiceNumber(business.invoicePrefix), enabled: !editing, staleTime: 0 })
+  const number = editing || numberTyped || typedNumber ? typedNumber : peek.data ?? ''
   const reservedNumber = useRef<string | null>(null)
   const [date, setDate] = useState(editing?.date.slice(0, 10) ?? indiaToday())
   const [dueDate, setDueDate] = useState(editing?.dueDate?.slice(0, 10) ?? '')
@@ -101,24 +103,25 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
   const parsedDiscount = discountType ? (discountType === 'percent' ? percentValue(discountValue) : rupeesToPaise(discountValue || '0')) : 0
   const anyRated = lines.some(line => line.gstRate > 0)
   const taxRegistered = !!business.taxRegistered || anyRated
-  const autoIntra = isSameState(business.state, placeOfSupply)
-
-  const quote: QuoteResult | null = useMemo(() => {
-    if (!parsedLines.length || lineErrors || parsedDiscount === null) return null
-    return calculateQuote({
-      lines: parsedLines.map(item => ({ quantity: item.quantity!, price: item.price!, discountPercent: item.discountPercent!, gstRate: item.line.gstRate, taxIncluded: item.line.taxIncluded })),
-      invoiceDiscount: discountType === 'percent' ? { type: 'percent', value: parsedDiscount } : discountType === 'flat' ? { type: 'flat', value: parsedDiscount / 100 } : { type: '', value: 0 },
-      gstEnabled: taxRegistered,
-      businessTaxRegistered: taxRegistered,
-      businessState: business.state || null,
-      customerState: placeOfSupply || null,
-      intraStateOverride: supply === 'auto' ? null : supply === 'intra',
-    })
-  }, [parsedLines, lineErrors, parsedDiscount, discountType, taxRegistered, business.state, placeOfSupply, supply])
-
   const receivedPaise = received.trim() ? rupeesToPaise(received) : 0
+
+  // What the server works out from what is typed (GST, discounts, round-off, status).
+  const calcInput: InvoiceCalc | null = !parsedLines.length || lineErrors || parsedDiscount === null ? null : {
+    op: 'invoice',
+    lines: parsedLines.map(item => ({ quantity: item.quantity!, price: item.price!, discountPercent: item.discountPercent!, gstRate: item.line.gstRate, taxIncluded: item.line.taxIncluded })),
+    invoiceDiscount: discountType === 'percent' ? { type: 'percent', value: parsedDiscount } : discountType === 'flat' ? { type: 'flat', value: parsedDiscount / 100 } : { type: '', value: 0 },
+    gstEnabled: taxRegistered,
+    businessTaxRegistered: taxRegistered,
+    businessState: business.state || null,
+    customerState: placeOfSupply || null,
+    intraStateOverride: supply === 'auto' ? null : supply === 'intra',
+    amountPaid: Math.max(0, receivedPaise ?? 0),
+  }
+  const figures = useCalc(calcInput)
+  const quote = figures.data?.quote ?? null
+  const autoIntra = figures.data?.sameState
   const total = quote?.total ?? 0
-  const balance = total - (receivedPaise ?? 0)
+  const balance = figures.data?.balance ?? total - (receivedPaise ?? 0)
   const stockWarnings = lines.filter(line => { const quantity = quantityValue(line.quantity); return quantity !== null && quantity > line.product.stock })
 
   const problems: string[] = []
@@ -143,9 +146,20 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
 
   const save = async () => {
     setAttempted(true)
-    if (problems.length || !quote) return
+    if (problems.length || !calcInput) return
     setSaving(true)
     setError('')
+    // The saved bill carries exactly what the server works out for what is on screen now.
+    let fresh: Awaited<ReturnType<typeof calc<InvoiceCalc>>>
+    try {
+      fresh = await calc(calcInput)
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not work out the bill total. Check your connection and try again.')
+      setSaving(false)
+      return
+    }
+    const quote = fresh.quote
+    if ((receivedPaise ?? 0) > quote.total) { setError('Amount received cannot be more than the invoice total.'); setSaving(false); return }
     let finalNumber = number.trim()
     if (!editing) {
       try {
@@ -174,7 +188,7 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
     if (billingAddress) customFields.billing_address = billingAddress
     if (customer?.phone) customFields.customer_phone = customer.phone
     if (customer?.gstin) customFields.customer_gstin = customer.gstin
-    const status = resolveInvoiceStatus(quote.total, amountPaid)
+    const status = fresh.status
     const items = parsedLines.map((item, index) => ({
       product_uid: item.line.product.id.startsWith(UNLINKED) ? item.line.product.syncUid ?? null : refUid(business.id, item.line.product),
       name: item.line.product.name,
@@ -265,7 +279,7 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
                 : <label className="ni-field"><span>Customer name <em>Optional</em></span><input value={walkInName} onChange={event => setWalkInName(event.target.value)} placeholder="Walk-in" /></label>}
               <label className="ni-field"><span>Place of supply</span><select value={placeOfSupply} onChange={event => setPlaceOfSupply(event.target.value)}><option value="">Not specified</option>{STATE_NAMES.map(state => <option key={state}>{state}</option>)}{placeOfSupply && !STATE_NAMES.includes(placeOfSupply) && <option>{placeOfSupply}</option>}</select></label>
               <div className="ni-field"><span>GST type</span><div className="ni-segment" role="radiogroup" aria-label="GST type">
-                {([['auto', `Auto · ${autoIntra ? 'CGST + SGST' : 'IGST'}`], ['intra', 'CGST + SGST'], ['inter', 'IGST']] as const).map(([value, label]) => <button type="button" role="radio" aria-checked={supply === value} key={value} className={supply === value ? 'active' : ''} onClick={() => setSupply(value)}>{label}</button>)}
+                {([['auto', autoIntra === undefined ? 'Auto' : `Auto · ${autoIntra ? 'CGST + SGST' : 'IGST'}`], ['intra', 'CGST + SGST'], ['inter', 'IGST']] as const).map(([value, label]) => <button type="button" role="radio" aria-checked={supply === value} key={value} className={supply === value ? 'active' : ''} onClick={() => setSupply(value)}>{label}</button>)}
               </div></div>
             </div>}
           </section>
@@ -299,8 +313,9 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
         </div>
 
         <aside className="ni-side">
-          <section className="ni-summary">
+          <section className="ni-summary" aria-busy={!!calcInput && !figures.current} data-stale={!!calcInput && !figures.current ? '' : undefined}>
             <h3>Summary</h3>
+            {figures.failed && <p className="ni-calc-error" role="status">Could not work out the totals. Check your connection.</p>}
             <Row label="Subtotal" value={quote ? money(quote.subtotal) : '—'} />
             {!!quote?.itemDiscount && <Row label="Item discount" value={`− ${money(quote.itemDiscount)}`} />}
             <div className="ni-discount">
@@ -317,7 +332,7 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
             <div className="ni-payment">
               <label className="ni-field"><span>Amount received (₹)</span><div className="ni-received"><input inputMode="decimal" value={received} placeholder="0" aria-invalid={receivedPaise === null || (!!quote && (receivedPaise ?? 0) > quote.total)} onChange={event => setReceived(event.target.value)} /><button type="button" onClick={() => setReceived(paiseToInput(total))} disabled={!quote}>Full</button></div></label>
               {(receivedPaise ?? 0) > 0 && <label className="ni-field"><span>Payment mode</span><select value={mode} onChange={event => setMode(event.target.value)}>{PAYMENT_MODES.map(item => <option key={item}>{item}</option>)}</select></label>}
-              <div className="ni-balance"><span>{quote ? resolveInvoiceStatus(total, receivedPaise ?? 0) : 'Balance due'}</span><b>{money(Math.max(0, balance))}</b></div>
+              <div className="ni-balance"><span>{figures.data?.status ?? 'Balance due'}</span><b>{money(Math.max(0, balance))}</b></div>
             </div>
             {stockWarnings.length > 0 && <p className="ni-warn"><AlertTriangle size={14}/> {stockWarnings.length} item{stockWarnings.length === 1 ? '' : 's'} above synced stock.</p>}
             {attempted && problems.length > 0 && <ul className="ni-problems" role="alert">{problems.map(problem => <li key={problem}>{problem}</li>)}</ul>}

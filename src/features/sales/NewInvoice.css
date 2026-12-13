@@ -119,3 +119,8 @@
 .ni-scan { display: grid; place-items: center; flex: none; width: 34px; height: 34px; margin-right: -6px; border: 0; border-radius: 9px; background: var(--brand-soft); color: var(--brand); cursor: pointer; transition: background var(--dur-fast) var(--ease); }
 .ni-scan:hover { background: var(--brand-soft-2); }
 .ni-scan-miss { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warning-soft, #fff7ed); color: var(--warning-ink, #9a3412); font-size: 13px; }
+
+/* Totals come from the server; while new figures are on their way the old ones fade a little. */
+.ni-summary b, .ni-total b { transition: opacity 150ms ease; }
+.ni-summary[data-stale] b, .ni-summary[data-stale] .ni-total b { opacity: 0.5; }
+.ni-calc-error { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--danger-soft, #fdecec); color: var(--danger, #b42318); font-size: 12.5px; }

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, CheckCircle2, ChevronDown, CircleAlert, Plus, Printer, RefreshCw, Search, ShoppingCart, X } from 'lucide-react'
-import { api, businessQueryKey, type Business } from '../../lib/api'
-import { purchaseLinesFromLog, purchasePaidFromLog, purchasesOf, purchaseTotals, type PurchaseBill } from '../../lib/purchases'
+import { api, businessDataKey, businessQueryKey, type Business } from '../../lib/api'
+import type { ListedPurchase as PurchaseBill } from '../../lib/purchases'
 import { useSyncLog } from '../../lib/syncLog'
 import { indiaToday } from '../../lib/sync'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
@@ -23,7 +23,8 @@ const statusClass = (status: string) => `invoice-status doc-status-${status.toLo
 export function PurchasesPage({ business }: { business: Business }) {
   const client = useQueryClient()
   const expenses = useQuery({ queryKey: businessQueryKey(business.id, 'expenses'), queryFn: api.expenses, staleTime: 20_000, refetchInterval: 45_000 })
-  const payments = useQuery({ queryKey: businessQueryKey(business.id, 'payments'), queryFn: api.payments, staleTime: 20_000, refetchInterval: 45_000 })
+  // Bills with their paid amount, balance and totals, worked out by the server.
+  const payments = useQuery({ queryKey: businessQueryKey(business.id, 'purchase-list'), queryFn: api.purchaseList, staleTime: 20_000, refetchInterval: 45_000 })
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [creating, setCreating] = useState(false)
@@ -31,15 +32,14 @@ export function PurchasesPage({ business }: { business: Business }) {
   const [selected, setSelected] = useState<PurchaseBill | null>(null)
   const [notice, setNotice] = useState('')
 
-  const log = useSyncLog(business.id)
-  const bills = purchasesOf(expenses.data ?? [], payments.data ?? [], purchasePaidFromLog(log.data?.records), purchaseLinesFromLog(log.data?.records))
+  const bills = payments.data?.bills ?? []
   const query = search.trim().toLowerCase()
   const visible = bills.filter(bill => (status === 'all' || bill.status.toLowerCase() === status) && (!query || `${bill.number} ${bill.supplierName}`.toLowerCase().includes(query)))
   const loading = expenses.isLoading || payments.isLoading
   const fetching = expenses.isFetching || payments.isFetching
   const month = indiaToday().slice(0, 7)
   const refresh = () => { void expenses.refetch(); void payments.refetch() }
-  const done = (message: string) => { setCreating(false); setPaying(false); setNotice(message); void client.invalidateQueries({ queryKey: businessQueryKey(business.id, 'expenses') }); void client.invalidateQueries({ queryKey: businessQueryKey(business.id, 'payments') }) }
+  const done = (message: string) => { setCreating(false); setPaying(false); setNotice(message); void client.invalidateQueries({ queryKey: businessDataKey(business.id) }) }
 
   return <section className="sales-page docs-page">
     <div className="sales-title-row"><div><div className="eyebrow"><span/> PURCHASES</div><h1>Purchases</h1><p>Record supplier bills for <b>{business.name}</b>. Stock and supplier balances update on every phone.</p></div>
@@ -76,7 +76,7 @@ function Metric({ label, value, helper, tone }: { label: string; value: string |
 }
 
 function PurchaseDetail({ business, bill, onClose }: { business: Business; bill: PurchaseBill; onClose: () => void }) {
-  const totals = purchaseTotals(bill.lines)
+  const totals = bill.totals
   const log = useSyncLog(business.id)
   const cancelled = bill.status.toLowerCase() === 'cancelled'
   const sheet: SheetDoc = {
@@ -92,7 +92,7 @@ function PurchaseDetail({ business, bill, onClose }: { business: Business; bill:
       { key: 'rate', label: 'Cost', align: 'right' }, { key: 'gst', label: 'GST', align: 'right' }, { key: 'amount', label: 'Amount', align: 'right' },
     ],
     rows: bill.lines.map((line, index) => {
-      const t = purchaseTotals([line])
+      const t = bill.lineTotals[index]
       return { key: `${index}`, cells: { n: index + 1, item: <b>{line.name}</b>, qty: `${line.quantity} ${line.unit ?? ''}`.trim(), rate: money(line.price), gst: <>{line.gstRate}%<em>{money(t.tax)}</em></>, amount: <b>{money(t.total)}</b> } }
     }),
     emptyText: 'No item lines were saved with this bill.',

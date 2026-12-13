@@ -47,7 +47,7 @@ export function DashboardPage({ business, businessId, ownerName, canViewCosts = 
 
   const d: DashboardSummary | undefined = dashboard.data
   const loading = dashboard.isLoading
-  // Same figures as the app's Home screen (backend/src/reportlib/dashboard.ts homeSnapshot).
+  // Same figures as the app's Home screen, built by the server (backend/src/reportlib/dashboard.ts homeSnapshot).
   const home = d?.home?.[timeframe] ?? EMPTY_HOME
   const hidden = '••••'
   const months = d?.months ?? []

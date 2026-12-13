@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, CircleAlert, Mail, MapPin, Phone, Plus, RefreshCw, Search, ShieldCheck, Store, UserRound, X } from 'lucide-react'
 import { api, businessQueryKey, type Party } from '../../lib/api'
 import { contentKey, pullBusinessChanges, pushBusinessChanges, refUid } from '../../lib/sync'
-import { inactiveUids, useBusinessLedger } from '../../lib/ledgerData'
-import { partyStatement } from '../../lib/reports'
+import type { PartyStatement } from '../../lib/reports'
 import { refreshSyncLog } from '../../lib/syncLog'
 import { putInBin } from '../../lib/recycleBin'
 import { filterParties, toPaise } from './partyView'
@@ -27,17 +26,14 @@ export function PartiesPage({ businessId, businessName }: { businessId: string; 
   const suppliersKey = useMemo(() => businessQueryKey(businessId, 'suppliers'), [businessId])
   const customers = useQuery({ queryKey: customersKey, queryFn: api.customers, enabled: !!businessId, staleTime: 30_000 })
   const suppliers = useQuery({ queryKey: suppliersKey, queryFn: api.suppliers, enabled: !!businessId, staleTime: 30_000 })
-  const ledger = useBusinessLedger(businessId)
   const query = kind === 'customers' ? customers : suppliers
-  // Deleted parties stay on record (old bills still need them) but are hidden, as in the app.
-  const removed = useMemo(() => inactiveUids(ledger.data.records, 'customer', 'customers', 'supplier', 'suppliers'), [ledger.data.records])
-  const parties = useMemo(() => (query.data ?? empty).filter(party => !party.inactive && !removed.has(refUid(businessId, party))), [query.data, removed, businessId])
-  const balances = useMemo(() => {
-    const map = new Map<string, number>()
-    if (ledger.loading) return map
-    for (const party of parties) map.set(party.id, partyStatement({ party, type: kind === 'customers' ? 'customer' : 'supplier', ...ledger.data, partyUid: refUid(businessId, party) }).closing)
-    return map
-  }, [parties, ledger.loading, ledger.data, kind, businessId])
+  const partyType = kind === 'customers' ? 'customer' : 'supplier'
+  // Deleted parties stay on record (old bills still need them) but the server leaves them out, as the app does.
+  const parties = useMemo(() => (query.data ?? empty).filter(party => !party.inactive), [query.data])
+  // Each party's balance, worked out by the server.
+  const balanceQuery = useQuery({ queryKey: [...businessQueryKey(businessId, 'party-balances'), partyType], queryFn: () => api.partyBalances(partyType), enabled: !!businessId, staleTime: 30_000 })
+  const balances = useMemo(() => new Map(Object.entries(balanceQuery.data ?? {})), [balanceQuery.data])
+  const statement = useQuery({ queryKey: [...businessQueryKey(businessId, 'party-statement'), partyType, selected?.id ?? ''], queryFn: () => api.partyStatement(partyType, selected!.id), enabled: !!businessId && !!selected, staleTime: 30_000 })
   const visible = useMemo(() => filterParties(parties, search), [parties, search])
 
   // Pull the same business change log as Flutter; invalidate only the party list that changed.
@@ -91,7 +87,7 @@ export function PartiesPage({ businessId, businessName }: { businessId: string; 
 
   return <section className="parties-page">
     <div className="parties-title-row"><div><div className="eyebrow"><span/> BUSINESS DIRECTORY</div><h1>Parties</h1><p>Keep your customers and suppliers together in <b>{businessName}</b>.</p></div><button className="primary-button" onClick={() => { setNotice(''); setFormOpen(true) }}><Plus size={16}/> Add {kind === 'customers' ? 'customer' : 'supplier'}</button></div>
-    <div className="party-tabs" role="tablist" aria-label="Party type"><button role="tab" aria-selected={kind === 'customers'} className={kind === 'customers' ? 'selected' : ''} onClick={() => { setKind('customers'); setSearch('') }}><UserRound size={16}/> Customers <span>{customers.data ? customers.data.filter(party => !party.inactive && !removed.has(refUid(businessId, party))).length : '—'}</span></button><button role="tab" aria-selected={kind === 'suppliers'} className={kind === 'suppliers' ? 'selected' : ''} onClick={() => { setKind('suppliers'); setSearch('') }}><Store size={16}/> Suppliers <span>{suppliers.data ? suppliers.data.filter(party => !party.inactive && !removed.has(refUid(businessId, party))).length : '—'}</span></button></div>
+    <div className="party-tabs" role="tablist" aria-label="Party type"><button role="tab" aria-selected={kind === 'customers'} className={kind === 'customers' ? 'selected' : ''} onClick={() => { setKind('customers'); setSearch('') }}><UserRound size={16}/> Customers <span>{customers.data ? customers.data.filter(party => !party.inactive).length : '—'}</span></button><button role="tab" aria-selected={kind === 'suppliers'} className={kind === 'suppliers' ? 'selected' : ''} onClick={() => { setKind('suppliers'); setSearch('') }}><Store size={16}/> Suppliers <span>{suppliers.data ? suppliers.data.filter(party => !party.inactive).length : '—'}</span></button></div>
     {notice && <div className="party-notice"><ShieldCheck size={16}/>{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}><X size={15}/></button></div>}
     <div className="party-list-card"><div className="party-list-head"><div><h2>{kind === 'customers' ? 'Your customers' : 'Your suppliers'}</h2><p>Shared with Billket on your other devices</p></div><button className="icon-button" aria-label="Refresh parties" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw size={17} className={query.isFetching ? 'spin-icon' : ''}/></button></div>
       <label className="party-search"><Search size={17}/><input aria-label={`Search ${kind}`} placeholder={`Search ${kind} by name, phone or GSTIN`} value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label="Clear search" onClick={() => setSearch('')}><X size={14}/></button>}</label>
@@ -99,7 +95,7 @@ export function PartiesPage({ businessId, businessName }: { businessId: string; 
       <div className="party-card-foot"><span><span className="status-dot"/> Connected to the shared business account</span><span>{visible.length} {visible.length === 1 ? 'record' : 'records'}</span></div>
     </div>
     {(formOpen || editing) && <PartyForm key={`${kind}-${editing?.id ?? 'new'}`} kind={kind} initial={editing ?? undefined} onClose={() => { setFormOpen(false); setEditing(null) }} onSave={addParty}/>}
-    {selected && <PartyDetail party={selected} kind={kind} statement={ledger.loading ? null : partyStatement({ party: selected, type: kind === 'customers' ? 'customer' : 'supplier', ...ledger.data, partyUid: refUid(businessId, selected) })} onClose={() => setSelected(null)} onEdit={() => { setEditing(selected); setSelected(null) }} onDelete={() => deleteParty(selected)}/>}
+    {selected && <PartyDetail party={selected} kind={kind} statement={statement.data ?? null} onClose={() => setSelected(null)} onEdit={() => { setEditing(selected); setSelected(null) }} onDelete={() => deleteParty(selected)}/>}
   </section>
 }
 
@@ -152,7 +148,7 @@ function PartyForm({ kind, initial, onClose, onSave }: { kind: PartyKind; initia
   return <div className="party-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose() }}><section className="party-form-modal" role="dialog" aria-modal="true" aria-labelledby="party-form-title"><header><div><small>{initial ? 'EDIT' : 'NEW'} {kind === 'customers' ? 'CUSTOMER' : 'SUPPLIER'}</small><h2 id="party-form-title">{initial ? 'Edit' : 'Add'} {kind === 'customers' ? 'customer' : 'supplier'}</h2></div><button className="icon-button" aria-label="Close form" onClick={onClose} disabled={saving}><X size={18}/></button></header><form onSubmit={submit}><div className="party-form-scroll"><div className="party-form-grid"><label className="full-field">Name <em>*</em><input autoFocus required minLength={2} maxLength={120} value={draft.name} onChange={e => set('name',e.target.value)} placeholder="Business or person name"/></label><label>Phone<input type="tel" autoComplete="tel" value={draft.phone} onChange={e => set('phone',e.target.value)} placeholder="Phone number"/></label><label>Email<input type="email" autoComplete="email" value={draft.email} onChange={e => set('email',e.target.value)} placeholder="name@example.com"/></label><label>GSTIN<input maxLength={15} value={draft.gstin} onChange={e => set('gstin',e.target.value.toUpperCase())} placeholder="15-character GSTIN"/></label><label>PAN<input maxLength={10} value={draft.pan} onChange={e => set('pan',e.target.value.toUpperCase())} placeholder="PAN (optional)"/></label><label>State<input value={draft.state} onChange={e => set('state',e.target.value)} placeholder="State"/></label>{kind === 'customers' && <label>City<input value={draft.city} onChange={e => set('city',e.target.value)} placeholder="City"/></label>}<label>PIN code<input value={draft.pin} onChange={e => set('pin',e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="6-digit PIN" aria-invalid={!!draft.pin && draft.pin.length !== 6}/></label><label className="full-field">{kind === 'customers' ? 'Billing address' : 'Address'}<textarea rows={2} value={draft.address} onChange={e => set('address',e.target.value)} placeholder="Street, area, landmark"/></label>{kind === 'customers' && <label className="full-field">Shipping address<textarea rows={2} value={draft.shippingAddress} onChange={e => set('shippingAddress',e.target.value)} placeholder="Leave blank to use billing address"/></label>}{kind === 'customers' ? <><label>Credit limit <span className="field-unit">₹</span><input inputMode="decimal" type="number" min="0" step="0.01" value={draft.creditLimit} onChange={e => set('creditLimit',e.target.value)} placeholder="0.00"/></label><label>Customer type<select value={draft.customerType} onChange={e => set('customerType',e.target.value)}><option>Retail</option><option>Wholesale</option><option>Other</option></select></label><label>Payment terms <span className="field-unit">days</span><input type="number" min="0" max="365" value={draft.paymentTerms} onChange={e => set('paymentTerms',e.target.value)}/></label></> : <label>Credit period <span className="field-unit">days</span><input type="number" min="0" max="365" value={draft.creditPeriod} onChange={e => set('creditPeriod',e.target.value)}/></label>}<label>{kind === 'customers' ? 'Opening balance (to receive)' : 'Opening balance (to pay)'} <span className="field-unit">₹</span><input inputMode="decimal" type="number" step="0.01" value={draft.openingBalance} onChange={e => set('openingBalance',e.target.value)} placeholder="0.00"/></label><label className="full-field">Notes<textarea rows={2} value={draft.notes} onChange={e => set('notes',e.target.value)} placeholder="Optional note"/></label></div>{error && <p className="party-form-error" role="alert">{error}</p>}<p className="party-form-footnote"><ShieldCheck size={14}/> Saved through Billket sync and shared with the mobile app.</p></div><footer><button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? <><span className="spinner"/> Saving…</> : `${initial ? 'Update' : 'Save'} ${kind === 'customers' ? 'customer' : 'supplier'}`}</button></footer></form></section></div>
 }
 
-type Statement = ReturnType<typeof partyStatement>
+type Statement = PartyStatement
 function BalanceTag({ kind, value }: { kind: PartyKind; value?: number }) {
   if (value === undefined) return <span className="party-opening"><small>BALANCE</small><Sk w={70} h={16} /></span>
   const label = Math.abs(value) < 1 ? 'SETTLED' : value > 0 ? (kind === 'customers' ? 'TO RECEIVE' : 'TO PAY') : 'ADVANCE'

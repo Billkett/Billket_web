@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Minus, PackageSearch, Plus, ShoppingCart, Trash2, Truck, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Product } from '../../lib/api'
 import { PAYMENT_MODES, rupeesToPaise } from '../../lib/billing'
-import { nextPurchaseNumber, purchaseTotals } from '../../lib/purchases'
+import { calc, useCalc, type PurchaseCalc } from '../../lib/calc'
 import type { DraftLine } from '../../lib/documents'
 import { indiaToday, newUid, pushRecord, refUid } from '../../lib/sync'
 import { ProductPicker } from '../sales/NewInvoice'
@@ -28,6 +28,7 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
   const suppliers = useQuery({ queryKey: businessQueryKey(business.id, 'suppliers'), queryFn: api.suppliers, staleTime: 20_000 })
   const products = useQuery({ queryKey: businessQueryKey(business.id, 'products'), queryFn: api.products, staleTime: 20_000 })
   const expenses = useQuery({ queryKey: businessQueryKey(business.id, 'expenses'), queryFn: api.expenses, staleTime: 20_000 })
+  const purchaseList = useQuery({ queryKey: businessQueryKey(business.id, 'purchase-list'), queryFn: api.purchaseList, staleTime: 20_000 })
 
   const [number, setNumber] = useState('')
   const [date, setDate] = useState(indiaToday())
@@ -51,14 +52,17 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
   const effectiveSupplierId = supplierId || (prefill?.supplierUid ? supplierList.find(item => refUid(business.id, item) === prefill.supplierUid)?.id ?? '' : '')
   const supplier = supplierList.find(item => item.id === effectiveSupplierId)
   const productList = (products.data ?? []).filter(item => !item.inactive)
-  const suggested = nextPurchaseNumber(expenses.data ?? [])
+  const suggested = purchaseList.data?.nextNumber ?? ''
   const shownNumber = number || suggested
   const usedNumbers = (expenses.data ?? []).filter(item => item.category === 'Purchase').map(item => /^Purchase (\S+) from/.exec(item.description ?? '')?.[1]?.toLowerCase()).filter(Boolean)
 
   const parsed = lines.map(line => ({ line, quantity: qty(line.quantity), price: rupeesToPaise(line.price) }))
   const lineErrors = parsed.some(item => item.quantity === null || item.price === null)
-  const totals = purchaseTotals(lineErrors ? [] : parsed.map(item => ({ quantity: item.quantity!, price: item.price!, gstRate: item.line.gstRate })))
   const paidPaise = paid.trim() ? rupeesToPaise(paid) : 0
+  // The server works out line amounts and the bill total (GST on top of cost).
+  const calcInput: PurchaseCalc | null = lineErrors || !parsed.length ? null : { op: 'purchase', lines: parsed.map(item => ({ quantity: item.quantity!, price: item.price!, gstRate: item.line.gstRate })), amountPaid: Math.max(0, paidPaise ?? 0) }
+  const figures = useCalc(calcInput)
+  const totals = figures.data?.totals ?? { subtotal: 0, tax: 0, total: 0 }
 
   const problems: string[] = []
   if (!shownNumber.trim()) problems.push('Enter the bill number.')
@@ -80,9 +84,18 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
 
   const save = async () => {
     setAttempted(true)
-    if (problems.length) return
+    if (problems.length || !calcInput) return
     setSaving(true)
     setError('')
+    // Saved with exactly what the server works out for what is on screen now.
+    let fresh: Awaited<ReturnType<typeof calc<PurchaseCalc>>>
+    try { fresh = await calc(calcInput) } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not work out the bill total. Check your connection and try again.')
+      setSaving(false)
+      return
+    }
+    const totals = fresh.totals
+    if ((paidPaise ?? 0) > totals.total) { setError('Amount paid cannot be more than the bill total.'); setSaving(false); return }
     const supplierName = supplier?.name ?? 'Direct vendor'
     const amountPaid = paidPaise ?? 0
     const billNumber = shownNumber.trim()
@@ -129,10 +142,10 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
             <div className="ni-items-head"><h3><PackageSearch size={16}/> Items</h3><span>{lines.length} item{lines.length === 1 ? '' : 's'}</span></div>
             <ProductPicker products={productList} loading={products.isLoading} onPick={addProduct} />
             {lines.length === 0 ? <div className={`ni-empty ${attempted ? 'is-error' : ''}`}><PackageSearch size={22}/><b>No items yet</b><span>Search your products above. Stock goes up on every phone when the bill syncs.</span></div>
-              : <div className="ni-lines">{lines.map(line => {
+              : <div className="ni-lines">{lines.map((line, index) => {
                 const quantity = qty(line.quantity)
                 const price = rupeesToPaise(line.price)
-                const amount = quantity && price !== null ? purchaseTotals([{ quantity, price, gstRate: line.gstRate }]).total : null
+                const amount = quantity && price !== null && figures.current ? figures.data?.lines[index] ?? null : null
                 return <div className="ni-line" key={line.key}>
                   <div className="ni-line-top"><div className="ni-line-name"><b>{line.name}</b><small>{line.stock !== undefined ? `${line.stock} ${line.unit} in stock · +${quantity ?? 0} on save` : line.unit}</small></div><button className="icon-button" onClick={() => setLines(current => current.filter(item => item.key !== line.key))} aria-label={`Remove ${line.name}`}><Trash2 size={16}/></button></div>
                   <div className="ni-line-fields" style={{ gridTemplateColumns: '132px minmax(0, 1fr) 86px minmax(100px, auto)' }}>
@@ -146,7 +159,7 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
           </section>
           <section className="ni-card"><label className="ni-field"><span>Notes <em>Optional</em></span><textarea rows={2} value={notes} onChange={event => setNotes(event.target.value)} /></label></section>
         </div>
-        <aside className="ni-side"><section className="ni-summary">
+        <aside className="ni-side"><section className="ni-summary" aria-busy={!!calcInput && !figures.current} data-stale={!!calcInput && !figures.current ? '' : undefined}>{figures.failed && <p className="ni-calc-error" role="status">Could not work out the totals. Check your connection.</p>}
           <h3>Summary</h3>
           <div className="ni-row"><span>Items value</span><b>{money(totals.subtotal)}</b></div>
           <div className="ni-row"><span>GST (input credit)</span><b>{money(totals.tax)}</b></div>

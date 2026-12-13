@@ -82,7 +82,14 @@ export function contentKey(prefix: string, payload: Record<string, unknown>) {
   return `${prefix}#${hash.toString(36)}`
 }
 
-export { refUid } from '../../shared/reportlib/ids.js'
+/**
+ * The global uid phones know a record by: its sync uid, or for rows created on the server the row id
+ * without the business prefix (mirrors fromScopedId in the server's sync service).
+ */
+export function refUid(businessId: string, row: { id: string; syncUid?: string | null }) {
+  if (row.syncUid) return row.syncUid
+  return row.id.startsWith(`${businessId}_`) ? row.id.slice(businessId.length + 1) : row.id
+}
 
 /** India-time calendar date as YYYY-MM-DD, the format the app stores bill dates in. */
 export function indiaToday(now = new Date()) {

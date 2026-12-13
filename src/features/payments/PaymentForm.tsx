@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowUpRight, Info } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Invoice, type Party } from '../../lib/api'
 import { PAYMENT_MODES, rupeesToPaise } from '../../lib/billing'
-import { allocate, invoiceBalances } from '../../lib/ledger'
+import { calc, useCalc, type AllocateCalc } from '../../lib/calc'
 import { indiaToday, newUid, pushRecord, refUid } from '../../lib/sync'
 import { Field, FormDialog } from '../../components/FormDialog'
 import { Sk } from '../../components/Skeleton'
@@ -24,7 +24,8 @@ export function PaymentForm({ businessId, direction, initialPartyId, initialInvo
   const isIn = direction === 'in'
   const parties = useQuery({ queryKey: businessQueryKey(businessId, isIn ? 'customers' : 'suppliers'), queryFn: isIn ? api.customers : api.suppliers, staleTime: 20_000 })
   const invoices = useQuery({ queryKey: businessQueryKey(businessId, 'invoices'), queryFn: api.invoices, staleTime: 20_000, enabled: isIn })
-  const payments = useQuery({ queryKey: businessQueryKey(businessId, 'payments'), queryFn: api.payments, staleTime: 20_000, enabled: isIn })
+  // What is still owed on each bill, worked out by the server.
+  const payments = useQuery({ queryKey: businessQueryKey(businessId, 'invoice-balances'), queryFn: api.invoiceBalances, staleTime: 20_000, enabled: isIn })
 
   const initialInvoice = invoices.data?.find(invoice => invoice.id === initialInvoiceId)
   const [partyId, setPartyId] = useState(initialPartyId ?? '')
@@ -43,10 +44,10 @@ export function PaymentForm({ businessId, direction, initialPartyId, initialInvo
   const party: Party | undefined = activeParties.find(item => item.id === effectivePartyId)
   const isWalkIn = isIn && effectivePartyId === WALK_IN
 
-  const balances = invoiceBalances(invoices.data ?? [], payments.data ?? [])
+  const balances = payments.data ?? {}
   const unpaid: (Invoice & { outstanding: number })[] = !isIn || !effectivePartyId ? [] : (invoices.data ?? [])
       .filter(invoice => isWalkIn ? !invoice.customerId : invoice.customerId === effectivePartyId || (!invoice.customerId && !!party && invoice.customerName === party.name))
-      .map(invoice => ({ ...invoice, outstanding: balances.get(invoice.id)?.outstanding ?? 0 }))
+      .map(invoice => ({ ...invoice, outstanding: balances[invoice.id]?.outstanding ?? 0 }))
       .filter(invoice => invoice.outstanding > 0)
       .sort((a, b) => a.date.localeCompare(b.date))
 
@@ -56,7 +57,10 @@ export function PaymentForm({ businessId, direction, initialPartyId, initialInvo
   const shownAmount = amountTouched ? amount : selectedTotal > 0 ? toInput(selectedTotal) : unpaid.length === 1 && !selected.length && !attempted ? toInput(unpaid[0].outstanding) : amount
   const effectiveSelected = !amountTouched && !selected.length && unpaid.length === 1 ? [unpaid[0]] : selectedBills
   const paise = rupeesToPaise(shownAmount)
-  const split = paise ? allocate(paise, effectiveSelected) : { allocations: [], advance: 0 }
+  // The server splits the amount across the ticked bills, oldest first, as the app does.
+  const splitInput: AllocateCalc | null = paise && paise > 0 ? { op: 'allocate', amount: paise, bills: effectiveSelected.map(bill => ({ id: bill.id, outstanding: bill.outstanding })) } : null
+  const splitFigures = useCalc(splitInput, 150)
+  const split = splitFigures.data ?? { allocations: [], advance: 0 }
 
   const partyError = !effectivePartyId ? (isIn ? 'Select a customer' : 'Select a supplier') : ''
   const amountError = !paise || paise <= 0 ? 'Enter a valid amount' : ''
@@ -69,7 +73,15 @@ export function PaymentForm({ businessId, direction, initialPartyId, initialInvo
     setSaving(true)
     setError('')
     const partyName = party?.name ?? (isWalkIn ? 'Walk-in customer' : null)
-    const allocations = split.allocations.map(item => { const bill = unpaid.find(b => b.id === item.id)!; return { invoice_uid: refUid(businessId, bill), invoice_number: bill.number, amount: item.amount } })
+    let fresh = split
+    if (splitInput) {
+      try { fresh = await calc(splitInput) } catch (caught) {
+        setError(caught instanceof ApiError ? caught.message : 'Could not split the payment across the bills. Check your connection and try again.')
+        setSaving(false)
+        return
+      }
+    }
+    const allocations = fresh.allocations.map(item => { const bill = unpaid.find(b => b.id === item.id)!; return { invoice_uid: refUid(businessId, bill), invoice_number: bill.number, amount: item.amount } })
     const last = allocations.at(-1)
     const partyType = isIn ? 'customer' : 'supplier'
     const partyUid = party ? refUid(businessId, party) : null

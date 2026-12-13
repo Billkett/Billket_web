@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { BarChart3, BookOpen, Boxes, CalendarDays, Download, FileSpreadsheet, Landmark, Printer, ReceiptIndianRupee, Scale, TrendingUp, Users, Wallet } from 'lucide-react'
 import { api, businessQueryKey, type Business } from '../../lib/api'
-import { presetRange, toCsv, type BillProfitRow, type DayBookEntry, type GstSummary, type Gstr1Row, type Gstr2bRow, type HsnRow, type Preset, type ProfitAndLoss, type Range, type balanceSheet, type cashFlow, type partyStatement, type salesSummary, type stockSummary } from '../../lib/reports'
+import { presetRange, toCsv, type BalanceSheet, type BillProfitRow, type CashFlow, type DayBookEntry, type GstSummary, type Gstr1Row, type Gstr2bRow, type HsnRow, type PartyStatement, type Preset, type ProfitAndLoss, type Range, type SalesSummary, type StockSummary } from '../../lib/reports'
 import type { TallyFilter, TallySummary } from '../../lib/tally'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
 import './ReportsPage.css'
@@ -62,7 +62,7 @@ export function ReportsPage({ business }: { business: Business }) {
 }
 
 type Party = { id: string; name: string }
-type PartyReport = { parties: Party[]; party: Party | null; statement: ReturnType<typeof partyStatement> | null }
+type PartyReport = { parties: Party[]; party: Party | null; statement: PartyStatement | null }
 
 function Loading() {
   return <div className="reports-card"><div className="reports-kpis">{[0, 1, 2, 3].map(index => <div key={index} className="reports-kpi"><Sk w={90} h={13} /><Sk w={130} h={26} r={7} /></div>)}</div><SkeletonTable label="Loading report" rows={6} columns={4} /></div>
@@ -112,14 +112,14 @@ function Report({ id, range, business }: { id: ReportId; range: Range; business:
       </>
     }
     case 'balance': {
-      const sheet = result as ReturnType<typeof balanceSheet>
+      const sheet = result as BalanceSheet
       return <>
         <div className="reports-kpis"><Kpi label="Total assets" value={money(sheet.totalAssets)} tone="brand" /><Kpi label="Liabilities" value={money(sheet.totalLiabilities)} /><Kpi label="Net worth" value={money(sheet.equity)} tone={sheet.equity >= 0 ? 'good' : 'bad'} /></div>
         <div className="reports-two"><Lines rows={[['Cash in hand', sheet.cash], ['Bank & UPI', sheet.bank], ['Receivables', sheet.receivables], ['Stock value', sheet.stock], ['Total assets', sheet.totalAssets, 'total']]} /><Lines rows={[['Payable to suppliers', sheet.payables], ['Total liabilities', sheet.totalLiabilities, 'sub'], ['Net worth (assets − liabilities)', sheet.equity, 'total']]} /></div>
       </>
     }
     case 'cashflow': {
-      const flow = result as ReturnType<typeof cashFlow>
+      const flow = result as CashFlow
       return <>
         <div className="reports-kpis"><Kpi label="Opening balance" value={money(flow.opening)} /><Kpi label="Money in" value={money(flow.moneyIn)} tone="good" /><Kpi label="Money out" value={money(flow.moneyOut)} tone="bad" /><Kpi label="Closing balance" value={money(flow.closing)} tone="brand" /></div>
         <div className="reports-two"><Lines rows={[['Opening cash', flow.openingCash], ['Cash received', flow.inCash], ['Cash paid', flow.outCash, 'neg'], ['Closing cash', flow.closingCash, 'total']]} /><Lines rows={[['Opening bank', flow.openingBank], ['Bank & UPI received', flow.inBank], ['Bank & UPI paid', flow.outBank, 'neg'], ['Closing bank', flow.closingBank, 'total']]} /></div>
@@ -127,7 +127,7 @@ function Report({ id, range, business }: { id: ReportId; range: Range; business:
       </>
     }
     case 'sales': {
-      const summary = result as ReturnType<typeof salesSummary>
+      const summary = result as SalesSummary
       const totals = summary.days.reduce((t, d) => ({ count: t.count + d.count, taxable: t.taxable + d.taxable, tax: t.tax + d.tax, total: t.total + d.total, received: t.received + d.received }), { count: 0, taxable: 0, tax: 0, total: 0, received: 0 })
       return <>
         <div className="reports-kpis"><Kpi label="Invoices" value={totals.count.toLocaleString('en-IN')} /><Kpi label="Sales" value={money(totals.total)} tone="brand" /><Kpi label="GST" value={money(totals.tax)} /><Kpi label="Received" value={money(totals.received)} tone="good" /></div>
@@ -163,7 +163,7 @@ function Report({ id, range, business }: { id: ReportId; range: Range; business:
       </>
     }
     case 'stock': {
-      const stock = result as ReturnType<typeof stockSummary>
+      const stock = result as StockSummary
       return <>
         <div className="reports-kpis"><Kpi label="Stock value (cost)" value={money(stock.value)} tone="brand" /><Kpi label="Stock value (sale price)" value={money(stock.saleValue)} /><Kpi label="Low stock" value={String(stock.low)} tone={stock.low ? 'bad' : undefined} /><Kpi label="Out of stock" value={String(stock.out)} tone={stock.out ? 'bad' : undefined} /></div>
         <Table header={['Item', 'SKU', 'Stock', 'Avg cost', 'Value at cost', 'Value at sale price']} align={['l', 'l', 'r', 'r', 'r', 'r']} rows={stock.rows.map(row => [row.name, row.sku, `${row.stock} ${row.unit}`, row.cost, row.value, row.saleValue])} foot={['Total', '', '', '', stock.value, stock.saleValue]} csvName="stock-summary.csv" empty="No products yet." />

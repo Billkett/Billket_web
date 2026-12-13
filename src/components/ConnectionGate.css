@@ -1,0 +1,9 @@
+.conn-gate { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: conn-fade 200ms ease both; }
+.conn-card { width: min(460px, 100%); padding: 22px 22px 24px; border-radius: 22px; background: #fff; box-shadow: 0 30px 70px -20px rgba(15, 23, 42, 0.45); }
+.conn-card .ss-actions { margin-top: 16px; }
+.conn-card .ss-footer { margin-top: 16px; }
+.conn-spin { animation: conn-spin 1s linear infinite; }
+@keyframes conn-spin { to { transform: rotate(360deg); } }
+@keyframes conn-fade { from { opacity: 0; } }
+@media (max-width: 560px) { .conn-gate { place-items: end center; padding: 10px; } .conn-card { border-radius: 20px; padding: 18px 16px 18px; } }
+@media (prefers-reduced-motion: reduce) { .conn-spin, .conn-gate { animation: none; } }

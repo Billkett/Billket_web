@@ -1,0 +1,86 @@
+# Billket website CI/CD
+#   Every pull request and push: checks, type-checks, lints, tests and builds the site.
+#   Push to main (or "Run workflow" on main): the same, then deploys to AWS Amplify
+#   -> https://www.billket.com and https://app.billket.com
+# AWS access: GitHub's OIDC sign-in to the role in the AWS_DEPLOY_ROLE_ARN secret.
+# That role can only deploy this site, and only from the main branch. No AWS keys are stored here.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Docs check
+        run: npm run docs:check
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Tests
+        run: npm test
+      - name: Production build (live addresses only)
+        env:
+          VITE_API_BASE_URL: https://api.billket.com
+          VITE_ALLOW_INSECURE_HTTP: 'false'
+          VITE_PUBLIC_SITE_URL: https://www.billket.com
+          VITE_APP_URL: https://app.billket.com
+        run: npm run build
+      - name: No local addresses in the build
+        run: bash scripts/check-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+          retention-days: 7
+
+  deploy:
+    name: Deploy to www.billket.com / app.billket.com
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Upload to Amplify and wait until live
+        run: bash scripts/deploy-amplify.sh
+      - name: Smoke test
+        run: |
+          for url in https://www.billket.com/ https://app.billket.com/ https://www.billket.com/docs; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url"); echo "$url -> $code"
+            [ "$code" = 200 ] || exit 1
+          done

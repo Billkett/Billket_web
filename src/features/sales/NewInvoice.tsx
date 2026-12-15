@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Minus, PackageSearch, Plus, ReceiptIndianRupee, ScanBarcode, Search, Trash2, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Minus, PackageSearch, Plus, ReceiptIndianRupee, ChevronDown, ScanBarcode, Search, Trash2, UserRound, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Invoice, type Party, type Product } from '../../lib/api'
 import { PAYMENT_MODES, rupeesToPaise, STATE_NAMES } from '../../lib/billing'
 import { calc, useCalc, type InvoiceCalc } from '../../lib/calc'
@@ -27,6 +27,51 @@ const quantityValue = (value: string) => { const parsed = Number(value); return 
 const percentValue = (value: string) => { if (!value.trim()) return 0; const parsed = Number(value); return Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 ? parsed : null }
 
 /** Starting content when an estimate, sales order or challan is turned into a bill. */
+function CustomerPicker({ customers, value, onPick }: { customers: Party[]; value: string; onPick: (customer: Party | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [active, setActive] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const selected = customers.find(item => item.id === value)
+  const query = text.trim().toLowerCase()
+  const matches = useMemo(() => (query ? customers.filter(item => `${item.name} ${item.phone ?? ''} ${item.gstin ?? ''} ${item.city ?? ''}`.toLowerCase().includes(query)) : customers).slice(0, 50), [customers, query])
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent) => { if (!rootRef.current?.contains(event.target as Node)) { setOpen(false); setText('') } }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  const choose = (customer: Party | null) => { onPick(customer); setOpen(false); setText('') }
+  const shown = open ? text : selected ? `${selected.name}${selected.phone ? ` · ${selected.phone}` : ''}` : ''
+  return (
+    <div className="ni-picker" ref={rootRef}>
+      <input
+        value={shown} placeholder="Search customer or walk-in" role="combobox" aria-expanded={open} aria-label="Customer" autoComplete="off"
+        onFocus={() => { setOpen(true); setActive(0) }}
+        onChange={event => { setText(event.target.value); setOpen(true); setActive(0) }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); setActive(index => Math.min(index + 1, matches.length - 1)) }
+          else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(index => Math.max(index - 1, 0)) }
+          else if (event.key === 'Enter' && open) { event.preventDefault(); if (matches[active]) choose(matches[active]) }
+          else if (event.key === 'Escape') { setOpen(false); setText('') }
+        }}
+      />
+      <button type="button" className="ni-picker-toggle" tabIndex={-1} aria-label="Show customers" onMouseDown={event => { event.preventDefault(); setOpen(o => !o); setText('') }}><ChevronDown size={16} /></button>
+      {open && (
+        <ul className="ni-picker-list" role="listbox">
+          <li role="option" aria-selected={!value} onMouseDown={event => { event.preventDefault(); choose(null) }}>Walk-in customer</li>
+          {matches.map((item, index) => (
+            <li key={item.id} role="option" aria-selected={item.id === value} className={index === active ? 'active' : ''} onMouseEnter={() => setActive(index)} onMouseDown={event => { event.preventDefault(); choose(item) }}>
+              {item.name}{item.phone ? <small> · {item.phone}</small> : null}
+            </li>
+          ))}
+          {!matches.length && <li className="empty">No matching customer</li>}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export type InvoicePrefill = { source: string; customerId?: string | null; customerUid?: string | null; customerName?: string | null; notes?: string | null; lines: (DraftLine & { productId?: string | null })[]; productTax?: boolean }
 
 /** Starting content to edit a saved bill (the app's updateSale): same uid and number, sent as an update. */
@@ -274,7 +319,7 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
           <section className="ni-card">
             <h3><UserRound size={16}/> Bill to</h3>
             {loading ? <Sk h={46} r={10} /> : <div className="ni-grid ni-grid-2">
-              <label className="ni-field"><span>Customer</span><select value={customerId} onChange={event => { const next = customers.find(item => item.id === event.target.value); setCustomerId(event.target.value); setPlaceOfSupply(next?.state || business.state || '') }}><option value="">Walk-in customer</option>{customers.map(item => <option key={item.id} value={item.id}>{item.name}{item.phone ? ` · ${item.phone}` : ''}</option>)}</select></label>
+              <div className="ni-field"><span>Customer</span><CustomerPicker customers={customers} value={customerId} onPick={next => { setCustomerId(next?.id ?? ''); setPlaceOfSupply(next?.state || business.state || '') }} /></div>
               {customer ? <div className="ni-party"><b>{customer.name}</b><small>{[customer.phone, customer.gstin && `GSTIN ${customer.gstin}`, customer.city || customer.state].filter(Boolean).join(' · ') || 'No contact details'}</small></div>
                 : <label className="ni-field"><span>Customer name <em>Optional</em></span><input value={walkInName} onChange={event => setWalkInName(event.target.value)} placeholder="Walk-in" /></label>}
               <label className="ni-field"><span>Place of supply</span><select value={placeOfSupply} onChange={event => setPlaceOfSupply(event.target.value)}><option value="">Not specified</option>{STATE_NAMES.map(state => <option key={state}>{state}</option>)}{placeOfSupply && !STATE_NAMES.includes(placeOfSupply) && <option>{placeOfSupply}</option>}</select></label>

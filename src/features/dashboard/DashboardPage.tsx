@@ -4,11 +4,13 @@ import { ArrowDownLeft, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, 
 import { NavLink } from 'react-router-dom'
 import { api, businessQueryKey, type Business, type DashboardSummary, type HomeTrend } from '../../lib/api'
 import { Sk, SkeletonList, SkeletonRegion, SkeletonTable } from '../../components/Skeleton'
-import { pullBusinessChanges } from '../../lib/sync'
+import { indiaToday, pullBusinessChanges } from '../../lib/sync'
 import { TIMEFRAMES, type MonthTotal, type Timeframe } from './dashboardView'
 import './DashboardPage.css'
 
 const FLAT: HomeTrend = { percent: 0, formatted: '0.0%', negative: false, flat: true }
+const shiftDay = (day: string, by: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10) }
+const shortDay = (day: string) => { const d = new Date(`${day}T00:00:00Z`); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) }
 const EMPTY_HOME = { sales: 0, purchases: 0, expenses: 0, revenue: 0, profit: 0, trends: { sales: FLAT, purchases: FLAT, expenses: FLAT, revenue: FLAT, profit: FLAT }, comparisonLabel: 'vs last month', salesHistory: [] as number[], profitHistory: [] as number[] }
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
 const date = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
@@ -23,11 +25,15 @@ const safeDate = (value: string) => {
 
 export function DashboardPage({ business, businessId, ownerName, canViewCosts = true, canViewPL = true }: { business: Business; businessId: string; ownerName?: string; canViewCosts?: boolean; canViewPL?: boolean }) {
   const client = useQueryClient()
-  const [timeframe, setTimeframe] = useState<Timeframe>('month')
+  const [timeframe, setTimeframe] = useState<Timeframe | 'custom'>('month')
+  // Like the app's "Custom Range": starts as the last 7 days; both dates can be picked from the calendar.
+  const [range, setRange] = useState(() => { const to = indiaToday(); return { from: shiftDay(to, -6), to } })
+  const rangeValid = !!range.from && !!range.to && range.from <= range.to
+  const activeRange = timeframe === 'custom' && rangeValid ? range : undefined
   // One small request: the server adds up the figures (backend/src/services/reportRoutes.ts) instead of
   // the browser downloading every bill, payment and expense.
   const dashboardKey = useMemo(() => businessQueryKey(businessId, 'dashboard'), [businessId])
-  const dashboard = useQuery({ queryKey: dashboardKey, queryFn: api.dashboard, enabled: !!businessId, staleTime: 20_000 })
+  const dashboard = useQuery({ queryKey: [...dashboardKey, activeRange?.from ?? '', activeRange?.to ?? ''], queryFn: () => api.dashboard(activeRange), enabled: !!businessId, staleTime: 20_000, placeholderData: previous => previous })
 
   useEffect(() => {
     let active = true
@@ -48,13 +54,13 @@ export function DashboardPage({ business, businessId, ownerName, canViewCosts = 
   const d: DashboardSummary | undefined = dashboard.data
   const loading = dashboard.isLoading
   // Same figures as the app's Home screen, built by the server (backend/src/reportlib/dashboard.ts homeSnapshot).
-  const home = d?.home?.[timeframe] ?? EMPTY_HOME
+  const home = (timeframe === 'custom' ? d?.custom : d?.home?.[timeframe]) ?? EMPTY_HOME
   const hidden = '••••'
   const months = d?.months ?? []
   const fetchErrors = dashboard.error ? [dashboard.error] : []
   const fetching = dashboard.isFetching
   const retry = () => { void dashboard.refetch() }
-  const timeframeLabel = TIMEFRAMES.find(item => item.value === timeframe)?.label ?? 'This month'
+  const timeframeLabel = timeframe === 'custom' ? `${shortDay(range.from)} – ${shortDay(range.to)}` : TIMEFRAMES.find(item => item.value === timeframe)?.label ?? 'This month'
   const firstName = (ownerName?.trim() || business.name).split(' ')[0]
 
   return <div className="live-dashboard">
@@ -68,9 +74,14 @@ export function DashboardPage({ business, businessId, ownerName, canViewCosts = 
     <div className="dash-hero-row">
       <section className="dash-snapshot" aria-labelledby="dash-snapshot-title">
         <header>
-          <h2 id="dash-snapshot-title">{timeframe === 'today' ? 'Today’s snapshot' : `${timeframeLabel}’s snapshot`}</h2>
-          <label className="dash-timeframe"><span className="sr-only">Snapshot period</span><select value={timeframe} onChange={event => setTimeframe(event.target.value as Timeframe)}>{TIMEFRAMES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select><ChevronDown size={15} aria-hidden="true"/></label>
+          <h2 id="dash-snapshot-title">{timeframe === 'today' ? 'Today’s snapshot' : timeframe === 'custom' ? 'Snapshot' : `${timeframeLabel}’s snapshot`}</h2>
+          <label className="dash-timeframe"><span className="sr-only">Snapshot period</span><select value={timeframe} onChange={event => setTimeframe(event.target.value as Timeframe | 'custom')}>{TIMEFRAMES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}<option value="custom">Custom range</option></select><ChevronDown size={15} aria-hidden="true"/></label>
         </header>
+        {timeframe === 'custom' && <div className="dash-range" role="group" aria-label="Custom date range">
+          <label><span>From</span><input type="date" value={range.from} max={range.to || undefined} onChange={event => setRange(current => ({ ...current, from: event.target.value }))} /></label>
+          <label><span>To</span><input type="date" value={range.to} min={range.from || undefined} onChange={event => setRange(current => ({ ...current, to: event.target.value }))} /></label>
+          {!rangeValid && <small role="alert">Choose a start date that is not after the end date.</small>}
+        </div>}
         <div className="dash-snapshot-values">
           <SnapshotValue label="Sales" loading={loading} value={appMoney(home.sales)} trend={home.trends.sales} />
           <SnapshotValue label="Purchases" loading={loading} value={canViewCosts ? appMoney(home.purchases) : hidden} trend={canViewCosts ? home.trends.purchases : undefined} />

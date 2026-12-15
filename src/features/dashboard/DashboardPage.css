@@ -206,3 +206,8 @@
 @media (max-width: 340px) {
   .dash-cashflow, .dash-overview { grid-template-columns: 1fr; }
 }
+
+.dash-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 14px; }
+.dash-range label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.8); }
+.dash-range input { min-height: 38px; padding: 0 10px; border: 1px solid rgba(255,255,255,.35); border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 14px; color-scheme: dark; }
+.dash-range small { flex-basis: 100%; color: #ffd2d2; }

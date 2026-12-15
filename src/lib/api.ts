@@ -17,7 +17,7 @@ export type SubscriptionOrder = { orderId: string; amount: number; originalAmoun
 export type DashboardSnapshot = { sales: number; salesCount: number; moneyIn: number; moneyInCount: number; expenses: number; expenseCount: number }
 export type HomeTrend = { percent: number; formatted: string; negative: boolean; flat: boolean }
 export type HomeSnapshot = { sales: number; purchases: number; expenses: number; revenue: number; profit: number; trends: Record<'sales' | 'purchases' | 'expenses' | 'revenue' | 'profit', HomeTrend>; comparisonLabel: string; salesHistory: number[]; profitHistory: number[] }
-export type DashboardSummary = { home?: Record<'today' | 'week' | 'month' | 'year', HomeSnapshot>; toCollect?: { total: number; partyCount: number; overdueCount: number; overdueAmount: number }; toPay?: { total: number; partyCount: number }; snapshots: Record<'today' | 'week' | 'month' | 'year', DashboardSnapshot>; months: { key: string; label: string; total: number; count: number }[]; monthInvoices: number; monthTotal: number; activeProducts: number; lowStock: number; latestInvoices: Omit<Invoice, 'items'>[]; latestStock: Product[]; customers: number; suppliers: number; at: string }
+export type DashboardSummary = { home?: Record<'today' | 'week' | 'month' | 'year', HomeSnapshot>; custom?: HomeSnapshot; toCollect?: { total: number; partyCount: number; overdueCount: number; overdueAmount: number }; toPay?: { total: number; partyCount: number }; snapshots: Record<'today' | 'week' | 'month' | 'year', DashboardSnapshot>; months: { key: string; label: string; total: number; count: number }[]; monthInvoices: number; monthTotal: number; activeProducts: number; lowStock: number; latestInvoices: Omit<Invoice, 'items'>[]; latestStock: Product[]; customers: number; suppliers: number; at: string }
 export type InvoicePage = { items: Invoice[]; saved: Record<string, { amountPaid: number; status: string }>; total: number; nextOffset: number | null; summary: { count: number; totalValue: number; outstanding: number } }
 export type ReminderItem = DueAlert & { invoice?: { number: string; dueDate: string | null; customerName: string }; customer?: { name: string; whatsapp: string | null; phone: string | null } | null }
 export type SyncChange = { businessId: string; entity: string; entityId: string; op: 'upsert' | 'delete' | 'create' | 'update'; payload: Record<string, unknown>; idempotencyKey: string }
@@ -291,7 +291,8 @@ export const api = {
   /** The reminders bell: bills due, expiring stock and stock below zero, worked out on the server. */
   reminders(today: string, expiry: boolean) { return request<{ items: ReminderItem[]; belowZero: { id: string; name: string; stock: number; unit?: string | null }[] }>(`/api/v1/reports/reminders?today=${today}&expiry=${expiry ? 1 : 0}`) },
   /** Home figures added up on the server. */
-  dashboard() { return request<DashboardSummary>('/api/v1/reports/dashboard') },
+  /** Home figures; with a range, also the same figures for those days (`custom`). */
+  dashboard(range?: { from: string; to: string }) { return request<DashboardSummary>(`/api/v1/reports/dashboard${range ? `?from=${range.from}&to=${range.to}` : ''}`) },
   /** A report built on the server (backend/src/services/reportRoutes.ts). */
   /** Cash in hand and every bank account, worked out by the server (paise). */
   cashBank() { return request<CashBank>('/api/v1/reports/cashbank') },

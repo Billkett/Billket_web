@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Minus, PackageSearch, Plus, ShoppingCart, Trash2, Truck, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Product } from '../../lib/api'
-import { PAYMENT_MODES, rupeesToPaise } from '../../lib/billing'
+import { PAYMENT_MODES, rupeesToPaise, GST_RATES, formatRate } from '../../lib/billing'
 import { calc, useCalc, type PurchaseCalc } from '../../lib/calc'
 import type { DraftLine } from '../../lib/documents'
 import { indiaToday, newUid, pushRecord, refUid } from '../../lib/sync'
@@ -10,7 +10,6 @@ import { ProductPicker } from '../sales/NewInvoice'
 import { Sk } from '../../components/Skeleton'
 import '../sales/NewInvoice.css'
 
-const GST_RATES = [0, 3, 5, 12, 18, 28]
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
 const money = (paise: number) => currency.format(paise / 100)
 const toInput = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, '')
@@ -151,7 +150,7 @@ export function PurchaseBuilder({ business, prefill, onClose, onSaved }: { busin
                   <div className="ni-line-fields" style={{ gridTemplateColumns: '132px minmax(0, 1fr) 86px minmax(100px, auto)' }}>
                     <label className="ni-field"><span>Qty</span><div className="ni-stepper"><button type="button" aria-label="Decrease quantity" onClick={() => update(line.key, { quantity: String(Math.max(1, (quantity ?? 1) - 1)) })}><Minus size={14}/></button><input inputMode="decimal" value={line.quantity} aria-invalid={quantity === null} onChange={event => update(line.key, { quantity: event.target.value })} /><button type="button" aria-label="Increase quantity" onClick={() => update(line.key, { quantity: String((quantity ?? 0) + 1) })}><Plus size={14}/></button></div></label>
                     <label className="ni-field"><span>Cost per unit (₹, excl. GST)</span><input inputMode="decimal" value={line.price} aria-invalid={price === null} onChange={event => update(line.key, { price: event.target.value })} /></label>
-                    <label className="ni-field"><span>GST</span><select value={line.gstRate} onChange={event => update(line.key, { gstRate: Number(event.target.value) })}>{[...new Set([...GST_RATES, line.gstRate])].sort((a, b) => a - b).map(rate => <option key={rate} value={rate}>{rate}%</option>)}</select></label>
+                    <label className="ni-field"><span>GST</span><select value={line.gstRate} onChange={event => update(line.key, { gstRate: Number(event.target.value) })}>{[...new Set([...GST_RATES, line.gstRate])].sort((a, b) => a - b).map(rate => <option key={rate} value={rate}>{formatRate(rate)}%</option>)}</select></label>
                     <div className="ni-line-amount"><span>Amount</span><b>{amount !== null ? money(amount) : '—'}</b></div>
                   </div>
                 </div>

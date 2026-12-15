@@ -58,3 +58,6 @@
   .inventory-search { flex-basis: 100%; max-width: none; }
   .product-detail-grid { padding: 16px 18px; }
 }
+.product-detail-modal .party-confirm { margin: 0 20px 4px; padding: 12px; border: 1px solid #d64545; border-radius: 10px; background: rgba(214,69,69,.08); font-size: 13px; }
+.product-detail-modal .party-confirm p { margin: 4px 0 0; color: var(--ink-2); }
+.product-detail-modal .fd-danger { background: #d64545; border-color: #d64545; }

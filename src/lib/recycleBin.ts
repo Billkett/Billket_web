@@ -2,6 +2,7 @@
  * Recycle bin, as in the app (Repository._putInRecycleBin / restoreFromRecycleBin): deleted invoices, parties,
  * staff, payments and purchases are kept for 12 hours on every device as 'txn_recycle_bin' records.
  */
+import { api } from './api'
 import { newUid, pushRecord } from './sync'
 import { int, str, type LogRecord } from './syncLog'
 
@@ -35,7 +36,8 @@ export async function restoreEntry(businessId: string, entry: BinEntry, deleted:
   let result: string
   switch (entry.entity) {
     case 'customer':
-    case 'supplier': {
+    case 'supplier':
+    case 'product': {
       const uid = str(snap.uid)
       if (!uid) throw new Error('This record was removed before it was shared, so its details are not on the server and it cannot be restored.')
       await pushRecord(businessId, entry.entity, uid, { name: entry.title, inactive: 0 }, 'upsert')
@@ -51,8 +53,11 @@ export async function restoreEntry(businessId: string, entry: BinEntry, deleted:
       break
     }
     case 'invoice': {
-      await pushRecord(businessId, 'invoice', newUid(), clean(snap), 'create')
-      result = `Restored ${str(snap.number) || 'invoice'}`
+      // A cancelled bill keeps its number for GST, so restoring makes a new bill with the next number.
+      const { number } = await api.nextInvoiceNumber(null)
+      const status = String(snap.status ?? '').toLowerCase() === 'cancelled' ? 'Unpaid' : snap.status
+      await pushRecord(businessId, 'invoice', newUid(), { ...clean(snap), number, status, cancelled: false }, 'create')
+      result = `Restored as ${number}${str(snap.number) ? ` (was ${str(snap.number)})` : ''}`
       break
     }
     case 'payment': {

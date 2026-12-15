@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, CheckCircle2, ChevronDown, CircleAlert, Plus, Printer, RefreshCw, Search, ShoppingCart, X } from 'lucide-react'
-import { api, businessDataKey, businessQueryKey, type Business } from '../../lib/api'
+import { ArrowUpRight, Ban, CheckCircle2, ChevronDown, CircleAlert, Plus, Printer, RefreshCw, Search, ShoppingCart, X } from 'lucide-react'
+import { api, ApiError, businessDataKey, businessQueryKey, type Business } from '../../lib/api'
+import { staffCan } from '../../lib/staff'
 import type { ListedPurchase as PurchaseBill } from '../../lib/purchases'
 import { useSyncLog } from '../../lib/syncLog'
-import { indiaToday } from '../../lib/sync'
+import { indiaToday, pushRecord } from '../../lib/sync'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
 import { PrintableSheet, type SheetDoc } from '../../components/print/PrintSheet'
 import { printDocument } from '../../components/print/printDocument'
@@ -65,7 +66,7 @@ export function PurchasesPage({ business }: { business: Business }) {
       <div className="invoice-card-foot"><span><span className="status-dot"/> Shared with your Billket app</span><span>Balances reflect payments made with the bill</span></div>
     </div>
 
-    {selected && <PurchaseDetail business={business} bill={selected} onClose={() => setSelected(null)} />}
+    {selected && <PurchaseDetail business={business} bill={selected} onClose={() => setSelected(null)} onCancelled={number => { setSelected(null); done(`Purchase ${number} cancelled. Its stock and money entries are reversed.`) }} />}
     {creating && <PurchaseBuilder business={business} onClose={() => setCreating(false)} onSaved={message => done(message)} />}
     {paying && <PaymentForm businessId={business.id} direction="out" onClose={() => setPaying(false)} onSaved={done} />}
   </section>
@@ -75,8 +76,21 @@ function Metric({ label, value, helper, tone }: { label: string; value: string |
   return <div className="sales-metric"><span className={`metric-symbol ${tone}`}><ShoppingCart size={18}/></span><div><small>{label}</small><b>{value ?? <Sk w={96} h={26} r={7} />}</b><span>{helper}</span></div></div>
 }
 
-function PurchaseDetail({ business, bill, onClose }: { business: Business; bill: PurchaseBill; onClose: () => void }) {
+function PurchaseDetail({ business, bill, onClose, onCancelled }: { business: Business; bill: PurchaseBill; onClose: () => void; onCancelled: (number: string) => void }) {
   const totals = bill.totals
+  const [cancelling, setCancelling] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const mayCancel = staffCan(api.session()?.staff, 'purchases_delete')
+  // Same record the app queues when a purchase is cancelled: a delete marked cancelled, never a hard delete.
+  const cancel = async () => {
+    setBusy(true); setError('')
+    try {
+      await pushRecord(business.id, 'purchase', bill.uid, { number: bill.number, cancelled: true, cancelReason: reason.trim() || undefined }, 'delete')
+      onCancelled(bill.number || 'bill')
+    } catch (caught) { setError(caught instanceof ApiError ? caught.message : 'The purchase could not be cancelled. Check your connection and try again.'); setBusy(false) }
+  }
   const log = useSyncLog(business.id)
   const cancelled = bill.status.toLowerCase() === 'cancelled'
   const sheet: SheetDoc = {
@@ -106,6 +120,10 @@ function PurchaseDetail({ business, bill, onClose }: { business: Business; bill:
     <section className="invoice-detail" role="dialog" aria-modal="true" aria-label={`Purchase ${bill.number}`}>
       <header className="detail-head"><div><small>PURCHASE BILL</small><h2>{bill.number || 'Purchase'} <span className={statusClass(bill.status)}>{bill.status}</span></h2></div><div className="detail-actions"><button className="secondary-button" onClick={() => printDocument(sheet.fileName)}><Printer size={15}/> Print / PDF</button><button className="icon-button" onClick={onClose} aria-label="Close"><X size={20}/></button></div></header>
       <PrintableSheet doc={sheet} />
+      <div className="detail-body">
+        {!cancelled && mayCancel && <div className="doc-danger">{cancelling ? <><input className="doc-reason" value={reason} onChange={event => setReason(event.target.value)} placeholder="Reason, e.g. entered twice" aria-label="Cancellation reason" autoFocus /><button className="secondary-button" onClick={() => setCancelling(false)} disabled={busy}>Keep purchase</button><button className="primary-button fd-danger" onClick={() => void cancel()} disabled={busy}>{busy ? <><span className="spinner"/> Cancelling…</> : 'Confirm cancellation'}</button></> : <button className="doc-delete" onClick={() => setCancelling(true)}><Ban size={15}/> Cancel purchase</button>}</div>}
+        {error && <p className="ni-error" role="alert">{error}</p>}
+      </div>
     </section>
   </div>
 }

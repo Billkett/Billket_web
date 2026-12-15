@@ -26,10 +26,12 @@ export function buildComponents(plans, facts = {}) {
     `<tr><th scope="row">${t.name}</th><td>${rupees(t.price)}</td><td>${rupees(Math.round(t.price * 1.18))}</td></tr>`).join('')}</tbody></table></div>`
 
   // Never invent contact details: show them only once the owner has set them in legalConfig.ts.
+  // The support phone is the one in the app's More screen (kSupportPhone).
+  const phoneLine = `<p class="docs-support">Call Billket support on <a href="tel:+916009078127">6009078127</a>. Never share your OTP or PIN.</p>`
   const email = facts.supportEmail
   const support = email
     ? `<p class="docs-support">Email Billket support at <a href="mailto:${email}">${email}</a>. Include your business name and registered mobile number, but never your OTP or PIN.</p>`
     : `<p class="docs-support">Billket's support contact details haven't been published yet. To delete your account, use the <a href="/account-deletion">account deletion page</a>, which works without contacting support.</p>`
 
-  return { 'plan-table': planTable, 'plan-prices': priceList, 'support-contact': support }
+  return { 'plan-table': planTable, 'plan-prices': priceList, 'support-contact': phoneLine + support }
 }

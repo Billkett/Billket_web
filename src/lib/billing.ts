@@ -30,3 +30,8 @@ export function rupeesToPaise(value: string) {
   // At most two decimals, so this only removes floating-point noise (12.34 × 100 = 1233.9999…).
   return Math.round(Number(clean) * 100)
 }
+
+/** GST rates offered everywhere a rate is picked (same list as the app's kGstRateChoices). */
+export const GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40] as const
+/** "5", "0.25": no trailing zeros, no ".0". */
+export const formatRate = (rate: number) => String(Number(rate.toFixed(3)))

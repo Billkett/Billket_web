@@ -6,6 +6,7 @@ import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Barcode, Boxes, Building2, Check, CloudUpload, Fingerprint, Landmark, LayoutDashboard,
   Menu, MessageCircle, Minus, Monitor, Package, Plus, ReceiptIndianRupee, RefreshCw, ShieldCheck, Smartphone, Trash2, Undo2, Users, X,
 } from 'lucide-react'
+import { GST_RATES, formatRate } from '../../lib/billing'
 import { computeDemoInvoice, PLANS, PLAY_STORE_URL, type DemoLine } from './marketingData'
 import './LandingPage.css'
 
@@ -259,7 +260,6 @@ function CountUp({ value, suffix }: { value: number; suffix: string }) {
 /* ------------------------------------------------------------------ */
 /* Interactive GST demo                                                */
 /* ------------------------------------------------------------------ */
-const GST_RATES = [0, 5, 12, 18, 28]
 let demoId = 3
 
 function GstDemo() {
@@ -299,7 +299,7 @@ function GstDemo() {
             <label className="lp-field lp-field-name"><span>Item</span><input value={line.name} onChange={event => update(line.id, { name: event.target.value })} placeholder="Item name"/></label>
             <label className="lp-field"><span>Qty</span><input inputMode="decimal" value={line.qty} onChange={event => update(line.id, { qty: event.target.value.replace(/[^\d.]/g, '') })}/></label>
             <label className="lp-field"><span>Rate ₹</span><input inputMode="decimal" value={line.rate} onChange={event => update(line.id, { rate: event.target.value.replace(/[^\d.]/g, '') })}/></label>
-            {!inclusive && <div className="lp-field lp-field-gst"><span id={`gst-${line.id}`}>GST</span><div className="lp-chips" role="radiogroup" aria-labelledby={`gst-${line.id}`}>{GST_RATES.map(rate => <button key={rate} role="radio" aria-checked={line.gst === rate} className={line.gst === rate ? 'is-on' : ''} onClick={() => update(line.id, { gst: rate })}>{rate}%</button>)}</div></div>}
+            {!inclusive && <div className="lp-field lp-field-gst"><span id={`gst-${line.id}`}>GST</span><div className="lp-chips" role="radiogroup" aria-labelledby={`gst-${line.id}`}>{GST_RATES.map(rate => <button key={rate} role="radio" aria-checked={line.gst === rate} className={line.gst === rate ? 'is-on' : ''} onClick={() => update(line.id, { gst: rate })}>{formatRate(rate)}%</button>)}</div></div>}
             {lines.length > 1 && <button className="lp-demo-remove" aria-label={`Remove ${line.name || 'item'}`} onClick={() => setLines(current => current.filter(item => item.id !== line.id))}><Minus size={15}/></button>}
           </fieldset>)}
           {lines.length < 4 && <button className="lp-demo-add" onClick={() => setLines(current => [...current, { id: String(demoId++), name: '', qty: '1', rate: '', gst: 18 }])}><Plus size={15}/> Add item</button>}

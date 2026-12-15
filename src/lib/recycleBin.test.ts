@@ -6,6 +6,7 @@ vi.mock('./sync', () => ({
   newUid: () => 'new-uid',
   pushRecord: async (_business: string, entity: string, uid: string, payload: Record<string, unknown>, op = 'create') => { pushed.push({ entity, uid, payload, op }); return { accepted: 1, numbers: [] } },
 }))
+vi.mock('./api', () => ({ api: { nextInvoiceNumber: async () => ({ number: 'INV-0042', sequence: 42 }) } }))
 const { binEntries, restoreEntry } = await import('./recycleBin')
 
 const NOW = Date.parse('2026-12-06T12:00:00Z')
@@ -32,12 +33,12 @@ describe('recycle bin', () => {
     expect(pushed[1]).toMatchObject({ entity: 'txn_recycle_bin', uid: 'b', op: 'upsert', payload: { restored_as: 'Restored Sharma Traders' } })
   })
 
-  it('restores a deleted bill as a new record without the phone’s local ids', async () => {
+  it('restores a deleted bill as a new bill with the next number, without the phone’s local ids', async () => {
     const [entry] = binEntries([bin('i', { entity: 'invoice', title: 'Invoice INV-9', deleted_at: '2026-12-06T10:00:00Z', snapshot: JSON.stringify({ id: 4, business_id: 1, uid: 'old', customer_id: 3, number: 'INV-9', total: 1000, items: [{ name: 'Pen' }] }) })], NOW)
     await restoreEntry('biz', entry, [])
     expect(pushed[0].entity).toBe('invoice')
     expect(pushed[0].uid).toBe('new-uid')
-    expect(pushed[0].payload).toEqual({ number: 'INV-9', total: 1000, items: [{ name: 'Pen' }] })
+    expect(pushed[0].payload).toMatchObject({ number: 'INV-0042', total: 1000, items: [{ name: 'Pen' }] })
   })
 
   it('restores staff from the last copy before the delete', async () => {

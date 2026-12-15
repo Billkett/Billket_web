@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Minus, PackageSearch, Plus, ReceiptIndianRupee, ChevronDown, ScanBarcode, Search, Trash2, UserRound, X } from 'lucide-react'
 import { api, ApiError, businessQueryKey, type Business, type Invoice, type Party, type Product } from '../../lib/api'
-import { PAYMENT_MODES, rupeesToPaise, STATE_NAMES } from '../../lib/billing'
+import { PAYMENT_MODES, rupeesToPaise, STATE_NAMES, GST_RATES, formatRate } from '../../lib/billing'
 import { calc, useCalc, type InvoiceCalc } from '../../lib/calc'
 import { indiaToday, pushBusinessChanges, refUid } from '../../lib/sync'
+import { belowCostLines } from '../../lib/belowCost'
 import { Sk } from '../../components/Skeleton'
 import { CameraScanner } from '../../components/CameraScanner'
 import { cameraScanSupported } from '../../lib/scan'
 import type { DraftLine } from '../../lib/documents'
 import './NewInvoice.css'
 
-const GST_RATES = [0, 3, 5, 12, 18, 28]
 /** Lines copied from a document whose product is no longer in the catalogue. */
 const UNLINKED = '__unlinked__'
 const EMPTY_PARTIES: Party[] = []
@@ -113,6 +113,8 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [attempted, setAttempted] = useState(false)
+  const [belowCostAsk, setBelowCostAsk] = useState(false)
+  const [belowCostOk, setBelowCostOk] = useState('')
   // One uid and idempotency key per invoice, reused on retry so a resend can never create a second bill.
   const identity = useRef({ uid: editing ? refUid(business.id, editing) : crypto.randomUUID() })
   // Set once this bill has been sent: a retry is the same bill, so its own number is not "taken".
@@ -169,6 +171,9 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
   const balance = figures.data?.balance ?? total - (receivedPaise ?? 0)
   const stockWarnings = lines.filter(line => { const quantity = quantityValue(line.quantity); return quantity !== null && quantity > line.product.stock })
 
+  const belowCost = belowCostLines(parsedLines.map(item => ({ product: item.line.product, price: item.price, discountPercent: item.discountPercent, gstRate: item.line.gstRate, taxIncluded: item.line.taxIncluded })))
+  const belowCostKey = belowCost.map(item => `${item.name}:${item.unitPrice}`).join('|')
+
   const problems: string[] = []
   if (!number.trim()) problems.push('Enter an invoice number.')
   else if (invoices.some(invoice => invoice.id !== editing?.id && invoice.number.trim().toLowerCase() === number.trim().toLowerCase())) problems.push(`Invoice number ${number.trim()} is already used.`)
@@ -189,9 +194,13 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
   }
   const updateLine = (key: string, patch: Partial<Line>) => setLines(current => current.map(line => (line.key === key ? { ...line, ...patch } : line)))
 
-  const save = async () => {
+  const save = async (anyway = false) => {
     setAttempted(true)
     if (problems.length || !calcInput) return
+    // Selling under cost is allowed, but the shop is asked once, as in the app.
+    if (belowCost.length && !anyway && belowCostOk !== belowCostKey) { setBelowCostAsk(true); return }
+    if (belowCost.length) setBelowCostOk(belowCostKey)
+    setBelowCostAsk(false)
     setSaving(true)
     setError('')
     // The saved bill carries exactly what the server works out for what is on screen now.
@@ -338,16 +347,16 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
                 const quantity = quantityValue(line.quantity)
                 const overStock = quantity !== null && quantity > line.product.stock
                 return <div className="ni-line" key={line.key}>
-                  <div className="ni-line-top"><div className="ni-line-name"><b>{line.product.name}</b><small>{[line.product.sku, line.product.hsn && `HSN ${line.product.hsn}`, Number.isFinite(line.product.stock) ? `${line.product.stock} ${line.product.unit || 'pc'} in stock` : 'Not in your product list'].filter(Boolean).join(' · ')}</small></div><button className="icon-button" onClick={() => setLines(current => current.filter(item => item.key !== line.key))} aria-label={`Remove ${line.product.name}`}><Trash2 size={16}/></button></div>
+                  <div className="ni-line-top"><div className="ni-line-name"><b>{line.product.name}</b><small>{[line.product.sku, line.product.hsn && `HSN ${line.product.hsn}`, Number.isFinite(line.product.stock) ? `${line.product.stock < 0 ? 'Stock ' : ''}${line.product.stock} ${line.product.unit || 'pc'}${line.product.stock < 0 ? '' : ' in stock'}` : 'Not in your product list'].filter(Boolean).join(' · ')}</small></div><button className="icon-button" onClick={() => setLines(current => current.filter(item => item.key !== line.key))} aria-label={`Remove ${line.product.name}`}><Trash2 size={16}/></button></div>
                   <div className="ni-line-fields">
                     <label className="ni-field"><span>Qty</span><div className="ni-stepper"><button type="button" aria-label="Decrease quantity" onClick={() => updateLine(line.key, { quantity: String(Math.max(1, (quantity ?? 1) - 1)) })}><Minus size={14}/></button><input inputMode="decimal" value={line.quantity} aria-invalid={quantity === null} onChange={event => updateLine(line.key, { quantity: event.target.value })} /><button type="button" aria-label="Increase quantity" onClick={() => updateLine(line.key, { quantity: String((quantity ?? 0) + 1) })}><Plus size={14}/></button></div></label>
                     <label className="ni-field"><span>Price (₹){line.taxIncluded ? ' incl. GST' : ''}</span><input inputMode="decimal" value={line.price} aria-invalid={rupeesToPaise(line.price) === null} onChange={event => updateLine(line.key, { price: event.target.value })} /></label>
                     <label className="ni-field"><span>Discount %</span><input inputMode="decimal" value={line.discountPercent} placeholder="0" aria-invalid={percentValue(line.discountPercent) === null} onChange={event => updateLine(line.key, { discountPercent: event.target.value })} /></label>
-                    <label className="ni-field"><span>GST</span><select value={line.gstRate} onChange={event => updateLine(line.key, { gstRate: Number(event.target.value) })}>{[...new Set([...GST_RATES, line.gstRate])].sort((a, b) => a - b).map(rate => <option key={rate} value={rate}>{rate}%</option>)}</select></label>
+                    <label className="ni-field"><span>GST</span><select value={line.gstRate} onChange={event => updateLine(line.key, { gstRate: Number(event.target.value) })}>{[...new Set([...GST_RATES, line.gstRate])].sort((a, b) => a - b).map(rate => <option key={rate} value={rate}>{formatRate(rate)}%</option>)}</select></label>
                     <div className="ni-line-amount"><span>Amount</span><b>{calc ? money(calc.taxable + calc.tax) : '—'}</b></div>
                   </div>
                   {line.gstRate > 0 && <label className="ni-check"><input type="checkbox" checked={line.taxIncluded} onChange={event => updateLine(line.key, { taxIncluded: event.target.checked })} /> Price includes GST</label>}
-                  {overStock && <p className="ni-warn"><AlertTriangle size={14}/> Only {line.product.stock} {line.product.unit || 'pc'} in stock as last synced. The app will not let stock go below zero, so check before saving.</p>}
+                  {overStock && <p className="ni-warn"><AlertTriangle size={14}/> Only {line.product.stock} {line.product.unit || 'pc'} in stock. You can still sell it; stock will show {line.product.stock - (quantity ?? 0)} until you buy or count more.</p>}
                 </div>
               })}</div>}
           </section>
@@ -379,9 +388,14 @@ export function NewInvoice({ business, invoices, prefill: givenPrefill, editing,
               {(receivedPaise ?? 0) > 0 && <label className="ni-field"><span>Payment mode</span><select value={mode} onChange={event => setMode(event.target.value)}>{PAYMENT_MODES.map(item => <option key={item}>{item}</option>)}</select></label>}
               <div className="ni-balance"><span>{figures.data?.status ?? 'Balance due'}</span><b>{money(Math.max(0, balance))}</b></div>
             </div>
-            {stockWarnings.length > 0 && <p className="ni-warn"><AlertTriangle size={14}/> {stockWarnings.length} item{stockWarnings.length === 1 ? '' : 's'} above synced stock.</p>}
+            {stockWarnings.length > 0 && <p className="ni-warn"><AlertTriangle size={14}/> {stockWarnings.length} item{stockWarnings.length === 1 ? '' : 's'} above stock; stock will go below zero.</p>}
             {attempted && problems.length > 0 && <ul className="ni-problems" role="alert">{problems.map(problem => <li key={problem}>{problem}</li>)}</ul>}
             {error && <p className="ni-error" role="alert">{error}</p>}
+            {belowCostAsk && belowCost.length > 0 && <div className="ni-below-cost" role="alertdialog" aria-label="Selling below cost">
+              <p><AlertTriangle size={14}/> <b>Selling below cost</b></p>
+              <ul>{belowCost.map(item => <li key={item.name}>{item.name}: selling at {money(item.unitPrice)}, cost {money(item.cost)} each</li>)}</ul>
+              <div><button type="button" className="secondary-button" onClick={() => setBelowCostAsk(false)}>Change price</button><button type="button" className="primary-button" onClick={() => void save(true)}>Save anyway</button></div>
+            </div>}
             <button className="primary-button ni-save" onClick={() => void save()} disabled={saving}>{saving ? <><span className="spinner"/> Saving invoice…</> : `${editing ? 'Update' : 'Save'} invoice · ${money(total)}`}</button>
             <p className="ni-foot">Saved to your shared account. Your phones apply the stock and payment when they next sync.</p>
           </section>
@@ -430,7 +444,7 @@ export function ProductPicker({ products, loading, onPick }: { products: Product
     {open && !loading && <ul className="ni-results" id="ni-product-results" role="listbox">
       {results.length === 0 ? <li className="ni-results-empty">{products.length ? 'No matching products' : 'No products yet. Add products in Products & inventory.'}</li>
         : results.map((product, index) => <li key={product.id} role="option" aria-selected={index === active}><button type="button" className={index === active ? 'active' : ''} onMouseEnter={() => setActive(index)} onClick={() => pick(product)}>
-          <span><b>{product.name}</b><small>{[product.sku, `${product.stock} ${product.unit || 'pc'} in stock`, `GST ${product.gstRate}%`].filter(Boolean).join(' · ')}</small></span><em>{money(product.salePrice)}</em></button></li>)}
+          <span><b>{product.name}</b><small>{[product.sku, product.stock < 0 ? `Stock ${product.stock}` : product.stock === 0 ? 'Out of stock' : `${product.stock} ${product.unit || 'pc'} in stock`, `GST ${product.gstRate}%`].filter(Boolean).join(' · ')}</small></span><em>{money(product.salePrice)}</em></button></li>)}
     </ul>}
   </div>
 }

@@ -101,7 +101,7 @@ export function DashboardPage({ business, businessId, ownerName, canViewCosts = 
       <div className="dash-section-head"><h2 className="dash-section-title" id="dash-overview-title">Business overview</h2><span className="dash-section-note">{timeframeLabel}</span></div>
       <div className="dash-overview">
         <OverviewCard label="Revenue" loading={loading} value={appMoney(home.revenue)} trend={home.trends.revenue} comparison={home.comparisonLabel} data={home.salesHistory} />
-        <OverviewCard label="Net Profit" loading={loading} value={canViewPL ? appMoney(home.profit) : hidden} trend={canViewPL ? home.trends.profit : undefined} comparison={home.comparisonLabel} data={canViewPL ? home.profitHistory : []} negativeValue={canViewPL && home.profit < 0} />
+        <OverviewCard label={canViewPL && home.profit < 0 ? 'Net Loss' : 'Net Profit'} loading={loading} value={canViewPL ? appMoney(Math.abs(home.profit)) : hidden} trend={canViewPL ? home.trends.profit : undefined} comparison={home.comparisonLabel} data={canViewPL ? home.profitHistory : []} negativeValue={canViewPL && home.profit < 0} />
       </div>
     </section>
 

@@ -1,3 +1,4 @@
+import { staffCan } from '../../lib/staff'
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownLeft, ArrowDownToLine, ArrowUpRight, Ban, CalendarDays, CheckCircle2, ChevronDown, CircleAlert, Pencil, Plus, Printer, RefreshCw, Search, X } from 'lucide-react'
@@ -129,7 +130,7 @@ function InvoiceDetail({ invoice, business, onClose, onPay, onEdit, onCancelled 
       <button className="icon-button" aria-label="Close invoice detail" onClick={onClose}><X size={18}/></button></div></header>
     <PrintableSheet doc={sheet} />
     <div className="detail-body">
-      {!cancelled && <div className="doc-danger">{cancelling ? <><input className="doc-reason" value={reason} onChange={event => setReason(event.target.value)} placeholder="Reason, e.g. duplicate bill" aria-label="Cancellation reason" autoFocus /><button className="secondary-button" onClick={() => setCancelling(false)} disabled={busy}>Keep invoice</button><button className="primary-button fd-danger" onClick={() => void cancel()} disabled={busy}>{busy ? <><span className="spinner"/> Cancelling…</> : 'Confirm cancellation'}</button></> : <button className="doc-delete" onClick={() => setCancelling(true)}><Ban size={15}/> Cancel invoice</button>}</div>}
+      {!cancelled && staffCan(api.session()?.staff, 'sales_delete') && <div className="doc-danger">{cancelling ? <><input className="doc-reason" value={reason} onChange={event => setReason(event.target.value)} placeholder="Reason, e.g. duplicate bill" aria-label="Cancellation reason" autoFocus /><button className="secondary-button" onClick={() => setCancelling(false)} disabled={busy}>Keep invoice</button><button className="primary-button fd-danger" onClick={() => void cancel()} disabled={busy}>{busy ? <><span className="spinner"/> Cancelling…</> : 'Confirm cancellation'}</button></> : <button className="doc-delete" onClick={() => setCancelling(true)}><Ban size={15}/> Cancel invoice</button>}</div>}
       {error && <p className="ni-error" role="alert">{error}</p>}
     </div></section></div>
 }

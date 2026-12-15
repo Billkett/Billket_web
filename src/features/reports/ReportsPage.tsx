@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { BarChart3, BookOpen, Boxes, CalendarDays, Download, FileSpreadsheet, Landmark, Printer, ReceiptIndianRupee, Scale, TrendingUp, Users, Wallet } from 'lucide-react'
 import { api, businessQueryKey, type Business } from '../../lib/api'
+import { downloadXlsx } from '../../lib/xlsx'
 import { presetRange, toCsv, type BalanceSheet, type BillProfitRow, type CashFlow, type DayBookEntry, type GstSummary, type Gstr1Row, type Gstr2bRow, type HsnRow, type PartyStatement, type Preset, type ProfitAndLoss, type Range, type SalesSummary, type StockSummary } from '../../lib/reports'
 import type { TallyFilter, TallySummary } from '../../lib/tally'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
@@ -75,7 +76,7 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: 'goo
 function Table({ title, header, rows, csvName, align, empty = 'Nothing recorded in this period.', foot }: { title?: string; header: string[]; rows: (string | number)[][]; csvName: string; align?: ('l' | 'r')[]; empty?: string; foot?: (string | number)[] }) {
   const display = (value: string | number) => typeof value === 'number' ? money(value) : value
   return <div className="reports-card">
-    <div className="reports-card-head"><h3>{title ?? `${rows.length} row${rows.length === 1 ? '' : 's'}`}</h3><button className="text-button" disabled={!rows.length} onClick={() => download(csvName, toCsv(header, rows.map(row => row.map(value => typeof value === 'number' ? rupees(value) : value))))}><Download size={14}/> Export CSV</button></div>
+    <div className="reports-card-head"><h3>{title ?? `${rows.length} row${rows.length === 1 ? '' : 's'}`}</h3><button className="text-button" disabled={!rows.length} onClick={() => download(csvName, toCsv(header, rows.map(row => row.map(value => typeof value === 'number' ? rupees(value) : value))))}><Download size={14}/> Export CSV</button><button className="text-button" disabled={!rows.length} onClick={() => downloadXlsx(csvName.replace(/\.csv$/, '') + '.xlsx', (title ?? 'Report').slice(0, 31), header, [...rows, ...(foot ? [foot] : [])].map(row => row.map(value => typeof value === 'number' ? value / 100 : value)))}><FileSpreadsheet size={14}/> Export Excel</button></div>
     {rows.length === 0 ? <p className="reports-empty">{empty}</p> : <div className="reports-table-wrap"><table className="reports-table"><thead><tr>{header.map((cell, index) => <th key={cell} className={align?.[index] === 'r' ? 'num' : ''}>{cell}</th>)}</tr></thead>
       <tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column} className={align?.[column] === 'r' ? 'num' : ''}>{display(cell)}</td>)}</tr>)}</tbody>
       {foot && <tfoot><tr>{foot.map((cell, column) => <td key={column} className={align?.[column] === 'r' ? 'num' : ''}>{display(cell)}</td>)}</tr></tfoot>}</table></div>}
@@ -105,8 +106,8 @@ function Report({ id, range, business }: { id: ReportId; range: Range; business:
     case 'pl': {
       const pl = result as ProfitAndLoss
       return <>
-        <div className="reports-kpis"><Kpi label="Net sales" value={money(pl.netSales)} tone="brand" /><Kpi label="Gross profit" value={money(pl.grossProfit)} tone={pl.grossProfit >= 0 ? 'good' : 'bad'} /><Kpi label="Expenses" value={money(pl.totalExpenses)} /><Kpi label="Net profit" value={money(pl.netProfit)} tone={pl.netProfit >= 0 ? 'good' : 'bad'} /></div>
-        <Lines rows={[['Sales (before tax)', pl.grossSales], ['Sales returns', pl.salesReturn, 'neg'], ['Net sales', pl.netSales, 'sub'], ['Cost of goods sold', pl.cogs, 'neg'], ['Gross profit', pl.grossProfit, 'sub'], ...pl.expenses.map(([name, amount]) => [name, amount, 'neg'] as [string, number, 'neg']), ['Total expenses', pl.totalExpenses, 'neg'], ['Net profit', pl.netProfit, 'total']]} />
+        <div className="reports-kpis"><Kpi label="Net sales" value={money(pl.netSales)} tone="brand" /><Kpi label="Gross profit" value={money(pl.grossProfit)} tone={pl.grossProfit >= 0 ? 'good' : 'bad'} /><Kpi label="Expenses" value={money(pl.totalExpenses)} /><Kpi label={pl.netProfit < 0 ? 'Net loss' : 'Net profit'} value={money(Math.abs(pl.netProfit))} tone={pl.netProfit >= 0 ? 'good' : 'bad'} /></div>
+        <Lines rows={[['Sales (before tax)', pl.grossSales], ['Sales returns', pl.salesReturn, 'neg'], ['Net sales', pl.netSales, 'sub'], ['Cost of goods sold', pl.cogs, 'neg'], ['Gross profit', pl.grossProfit, 'sub'], ...pl.expenses.map(([name, amount]) => [name, amount, 'neg'] as [string, number, 'neg']), ['Total expenses', pl.totalExpenses, 'neg'], [pl.netProfit < 0 ? 'NET LOSS' : 'Net profit', Math.abs(pl.netProfit), 'total']]} />
         <div className="reports-kpis small"><Kpi label="Purchases" value={money(pl.purchases)} /><Kpi label="GST collected" value={money(pl.taxCollected)} /><Kpi label="Money collected" value={money(pl.collected)} /></div>
         <p className="reports-note">Cost of goods uses each product’s average purchase cost, as the app does.</p>
       </>

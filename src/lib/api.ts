@@ -117,7 +117,16 @@ async function send(url: string, init: RequestInit, timeoutMs: number): Promise<
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+/** A small notice while the server asks us to slow down (HTTP 429). */
+function showBusyNotice() {
+  if (typeof document === 'undefined' || document.getElementById('billket-busy')) return
+  const note = Object.assign(document.createElement('div'), { id: 'billket-busy', role: 'status', textContent: 'Server busy, retrying…' })
+  note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:10px;background:#1f2937;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)'
+  document.body.append(note)
+  window.setTimeout(() => note.remove(), 4000)
+}
+
+async function request<T>(path: string, init: RequestInit = {}, retried = false, busyRetried = false): Promise<T> {
   if (!API_BASE_URL) throw new ApiError('API is not configured. Set VITE_API_BASE_URL in web/.env.local.', 0)
   if (!apiUsesSafeTransport) throw new ApiError('Refusing to send account credentials or business data to an unencrypted remote HTTP API.', 0)
   const session = readSession()
@@ -142,6 +151,13 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
     }
     await sleep(500 * 2 ** attempt + Math.random() * 300)
   }
+  // Too many requests: the server says how long to wait. Nothing was applied, so one retry is safe for reads and writes.
+  if (response.status === 429 && !busyRetried) {
+    const waitSeconds = Math.min(15, Math.max(1, Number(response.headers.get('Retry-After')) || 2))
+    showBusyNotice()
+    await sleep(waitSeconds * 1000 + Math.random() * 300)
+    return request<T>(path, init, retried, true)
+  }
   if ([502, 503, 504].includes(response.status)) {
     reportConnection('unreachable')
     throw new ApiError('Billket is not available right now. Please try again in a moment.', response.status, 'SERVER_UNAVAILABLE')
@@ -149,7 +165,7 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
   reportConnection('ok')
   if (response.status === 401 && session?.token && !retried && !path.startsWith('/api/v1/auth/')) {
     await api.refresh()
-    return request<T>(path, init, true)
+    return request<T>(path, init, true, busyRetried)
   }
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
   if (!response.ok) {

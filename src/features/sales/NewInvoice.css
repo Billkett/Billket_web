@@ -217,3 +217,9 @@
 .ni-picker-list li.empty { color: var(--subtle); cursor: default; }
 .ni-picker input { padding-right: 36px; }
 .ni-picker-toggle { position: absolute; right: 4px; top: 0; height: 42px; width: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); cursor: pointer; }
+
+.ni-below-cost { margin: 10px 0; padding: 12px; border: 1px solid var(--danger, #d64545); border-radius: 10px; background: color-mix(in srgb, var(--danger, #d64545) 8%, transparent); }
+.ni-below-cost p { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--danger, #d64545); }
+.ni-below-cost ul { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+.ni-below-cost > div { display: flex; gap: 8px; justify-content: flex-end; }
+.ni-line-name small.is-negative, .stock-negative { color: var(--danger, #d64545); }

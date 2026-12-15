@@ -51,7 +51,7 @@ To change how something is calculated, change it on the server only. The web pic
 
 What the web still keeps: labels and state names (`src/lib/billing.ts`), reading typed rupees into paise,
 report date ranges and CSV export (`src/lib/reports.ts`), and the cash/bank balances on the Bank page
-(`src/lib/banking.ts`, web-only, the server has no copy).
+(worked out by the server: `backend/src/reportlib/banking.ts`, `GET /api/v1/reports/cashbank`).
 
 ## Hosting notes
 

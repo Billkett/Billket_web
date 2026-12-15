@@ -177,6 +177,7 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false,
   return body as T
 }
 
+export type CashBank = { cash: number; generalBank: number; accounts: { id: string; inactive: boolean; balance: number }[]; bankTotal: number; total: number; pendingInward: number; pendingOutward: number }
 export type DeletionProof = { otp?: string; sessionId?: string; googleIdToken?: string; password?: string }
 export type DeletionPreview = {
   signInMethod: 'phone' | 'google' | 'password'
@@ -292,6 +293,8 @@ export const api = {
   /** Home figures added up on the server. */
   dashboard() { return request<DashboardSummary>('/api/v1/reports/dashboard') },
   /** A report built on the server (backend/src/services/reportRoutes.ts). */
+  /** Cash in hand and every bank account, worked out by the server (paise). */
+  cashBank() { return request<CashBank>('/api/v1/reports/cashbank') },
   report(id: string, params: URLSearchParams) { return request<unknown>(`/api/v1/reports/${encodeURIComponent(id)}?${params}`) },
   /** Whether a change sent with this key reached the server (after a dropped connection). */
   syncOperation(businessId: string, key: string) {

@@ -276,3 +276,9 @@
 /* "Load more" under paged lists (Sales, Payments, Inventory, Parties). */
 .list-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line, #e2e8f0); color: var(--ink-3, #64748b); font-size: 13px; }
 @media (max-width: 640px) { .list-more { flex-direction: column; align-items: stretch; text-align: center; } }
+
+/* Detail pop-ups scroll as a whole, so long customer / item profiles are never cut off; the title bar and buttons stay in view. */
+.party-detail-modal, .product-detail-modal { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.party-detail-modal > header, .product-detail-modal > header { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+.party-detail-modal > footer, .product-detail-modal > footer { position: sticky; bottom: 0; z-index: 2; }
+.party-detail-modal .party-detail-list { max-height: none; overflow: visible; }

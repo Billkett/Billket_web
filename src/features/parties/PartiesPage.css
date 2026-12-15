@@ -74,3 +74,5 @@
 .party-confirm { margin-right: auto; color: var(--ink); font-weight: 600; }
 .danger-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--danger); color: #fff; font-weight: 700; }
 .danger-button:disabled { opacity: 0.6; }
+
+.party-head-actions { display: flex; align-items: center; gap: 8px; }

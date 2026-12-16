@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Loader2, LogOut, Mail, RefreshCw, Search, ShieldCheck } from 'lucide-react'
-import { AdminError, adminApi, adminToken, setAdminToken, type PayState, type Stats, type SubscriberFilter } from '../../lib/adminApi'
+import { useEffect, useRef, useState } from 'react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { Activity, BarChart3, BellRing, CreditCard, FileText, Gift, LayoutDashboard, Loader2, LogOut, Menu, Moon, Search, ShieldCheck, Sun, Users, UsersRound, Wrench, ScrollText, Scale } from 'lucide-react'
+import { AdminError, adminApi, adminToken, setAdminToken } from '../../lib/adminApi'
+import { Customers, Dashboard, ShopDrawer } from './PagesCustomers'
+import { Invoices, Payments, Referrals, Renewals } from './PagesMoney'
+import { AuditLog, Compliance, Support, System, Team } from './PagesOps'
+import { ToastHost } from './kit'
+import { TIER_LABEL } from './format'
 import './AdminPanel.css'
 
-const PAGE = 25
-const money = (paise: number | null) => paise == null ? '—' : `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const day = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
-const PAY_LABEL: Record<PayState, string> = { free: 'Free plan', paid: 'Paid', expired: 'Expired / unpaid' }
-const MAIL_LABEL: Record<string, string> = { sent: 'Emailed', pending: 'Sending', failed: 'Failed', not_configured: 'Email not set up', no_email: 'No email on file' }
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } })
 
 export default function AdminPanel() {
   const [signedIn, setSignedIn] = useState(() => Boolean(adminToken()))
@@ -20,7 +21,16 @@ export default function AdminPanel() {
     window.addEventListener('billket:admin-signed-out', out)
     return () => { meta.remove(); window.removeEventListener('billket:admin-signed-out', out) }
   }, [])
-  return signedIn ? <Console onSignOut={() => { setAdminToken(null); setSignedIn(false) }} /> : <Login onDone={() => setSignedIn(true)} />
+  const theme = useTheme()
+  return <QueryClientProvider client={client}><ToastHost><div className="ad-root" data-theme={theme.mode}>
+    {signedIn ? <Console theme={theme} onSignOut={() => { setAdminToken(null); client.clear(); setSignedIn(false) }} /> : <Login onDone={() => setSignedIn(true)} />}
+  </div></ToastHost></QueryClientProvider>
+}
+
+function useTheme() {
+  const [mode, setMode] = useState<'light' | 'dark'>(() => (localStorage.getItem('billket.admin.theme') as 'light' | 'dark' | null) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  const toggle = () => setMode(m => { const next = m === 'light' ? 'dark' : 'light'; localStorage.setItem('billket.admin.theme', next); return next })
+  return { mode, toggle }
 }
 
 function Login({ onDone }: { onDone: () => void }) {
@@ -31,97 +41,74 @@ function Login({ onDone }: { onDone: () => void }) {
     catch (caught) { setError(caught instanceof AdminError ? caught.message : 'Could not sign in. Check your connection.') }
     finally { setBusy(false) }
   }
-  return <main className="adm-login"><form className="adm-card" onSubmit={submit}>
-    <span className="adm-badge"><ShieldCheck size={18} /></span><h1>Administrator sign-in</h1><p>Billket staff only.</p>
-    <label>Email<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-    <label>Password<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
-    {error && <p className="adm-error" role="alert">{error}</p>}
-    <button className="primary-button" disabled={busy}>{busy ? <Loader2 className="spin" size={16} /> : null} Sign in</button>
+  return <main className="ad-login"><form className="ad-card ad-loginbox" onSubmit={submit}>
+    <span className="ad-logo"><ShieldCheck size={22} /></span><h1>Billket Admin</h1><p>Sign in with your administrator account.</p>
+    <label className="ad-field">Email<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required autoFocus /></label>
+    <label className="ad-field">Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+    {error && <p className="ad-error" role="alert">{error}</p>}
+    <button className="ad-btn primary wide" disabled={busy}>{busy ? <Loader2 className="spin" size={16} /> : null} Sign in</button>
   </form></main>
 }
 
-type Tab = 'overview' | 'subscribers' | 'invoices'
+const NAV: { group: string; items: { id: string; label: string; icon: typeof Users }[] }[] = [
+  { group: 'Overview', items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+  { group: 'Customers', items: [{ id: 'customers', label: 'Customers', icon: Users }, { id: 'renewals', label: 'Renewals', icon: BellRing }, { id: 'referrals', label: 'Referrals', icon: Gift }] },
+  { group: 'Money', items: [{ id: 'payments', label: 'Payments', icon: CreditCard }, { id: 'invoices', label: 'Invoices', icon: FileText }] },
+  { group: 'Operations', items: [{ id: 'support', label: 'Support tools', icon: Wrench }, { id: 'compliance', label: 'Compliance', icon: Scale }, { id: 'system', label: 'System health', icon: Activity }] },
+  { group: 'Admin', items: [{ id: 'team', label: 'Team and roles', icon: UsersRound }, { id: 'audit', label: 'Audit log', icon: ScrollText }] },
+]
+const ALL = NAV.flatMap(g => g.items)
 
-function Console({ onSignOut }: { onSignOut: () => void }) {
-  const [tab, setTab] = useState<Tab>('overview')
-  return <div className="adm-shell">
-    <header className="adm-head"><b>Billket <em>Admin</em></b>
-      <nav>{(['overview', 'subscribers', 'invoices'] as Tab[]).map(key => <button key={key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{key[0].toUpperCase() + key.slice(1)}</button>)}</nav>
-      <button className="secondary-button" onClick={onSignOut}><LogOut size={15} /> Sign out</button></header>
-    <div className="adm-body">{tab === 'overview' ? <Overview go={setTab} /> : tab === 'subscribers' ? <Subscribers /> : <Invoices />}</div>
+function Console({ onSignOut, theme }: { onSignOut: () => void; theme: { mode: string; toggle: () => void } }) {
+  const [page, setPage] = useState(() => location.hash.slice(1) || 'dashboard'), [menu, setMenu] = useState(false), [shop, setShop] = useState<string | null>(null), [find, setFind] = useState(false)
+  const me = useQuery({ queryKey: ['adm', 'me'], queryFn: adminApi.me })
+  useEffect(() => { const h = () => setPage(location.hash.slice(1) || 'dashboard'); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true) } }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [])
+  const go = (id: string) => { location.hash = id; setPage(id); setMenu(false); window.scrollTo({ top: 0 }) }
+  const current = ALL.find(i => i.id === page) ?? ALL[0]
+  return <div className="ad-shell">
+    <aside className={`ad-side ${menu ? 'open' : ''}`}><div className="ad-brand"><span className="ad-logo sm"><BarChart3 size={16} /></span><b>Billket</b><em>Admin</em></div>
+      <nav>{NAV.map(g => <div key={g.group}><h4>{g.group}</h4>{g.items.map(i => <button key={i.id} className={i.id === current.id ? 'on' : ''} onClick={() => go(i.id)}><i.icon size={17} />{i.label}</button>)}</div>)}</nav>
+      <div className="ad-me"><div><b>{me.data?.name ?? '…'}</b><small>{me.data?.role === 'superadmin' ? 'Super administrator' : 'Administrator'}</small></div></div></aside>
+    {menu && <div className="ad-scrim" onClick={() => setMenu(false)} />}
+    <div className="ad-main">
+      <header className="ad-top"><button className="ad-icon menu" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button>
+        <button className="ad-find" onClick={() => setFind(true)}><Search size={15} /> Search shops, phones, GST… <kbd>Ctrl K</kbd></button>
+        <button className="ad-icon" aria-label="Switch theme" onClick={theme.toggle}>{theme.mode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+        <button className="ad-btn" onClick={onSignOut}><LogOut size={15} /> Sign out</button></header>
+      <main className="ad-content" key={current.id}>
+        {current.id === 'dashboard' && <Dashboard go={go} />}
+        {current.id === 'customers' && <Customers openShop={setShop} />}
+        {current.id === 'renewals' && <Renewals openShop={setShop} />}
+        {current.id === 'referrals' && <Referrals openShop={setShop} />}
+        {current.id === 'payments' && <Payments openShop={setShop} />}
+        {current.id === 'invoices' && <Invoices />}
+        {current.id === 'support' && <Support openShop={setShop} />}
+        {current.id === 'compliance' && <Compliance />}
+        {current.id === 'system' && <System />}
+        {current.id === 'team' && <Team me={me.data} />}
+        {current.id === 'audit' && <AuditLog />}
+      </main>
+    </div>
+    <ShopDrawer id={shop} onClose={() => setShop(null)} />
+    {find && <Finder onClose={() => setFind(false)} onShop={id => { setFind(false); setShop(id) }} onPage={id => { setFind(false); go(id) }} />}
   </div>
 }
 
-const Kpi = ({ label, value, note, tone = '' }: { label: string; value: string | number; note?: string; tone?: string }) =>
-  <div className={`adm-kpi ${tone}`}><span>{label}</span><b className="fit-number">{value}</b>{note && <em>{note}</em>}</div>
-
-function Overview({ go }: { go: (tab: Tab) => void }) {
-  const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: adminApi.stats, refetchInterval: 60_000 })
-  const s: Stats | undefined = stats.data
-  if (stats.isLoading) return <p className="adm-muted"><Loader2 className="spin" size={16} /> Loading…</p>
-  if (!s) return <p className="adm-error">{(stats.error as Error)?.message ?? 'Could not load.'} <button className="secondary-button" onClick={() => stats.refetch()}>Try again</button></p>
-  const max = Math.max(1, ...s.byTier.map(row => row.count))
-  return <>
-    <section className="adm-kpis">
-      <Kpi label="Total subscribers" value={s.totalSubscribers} note="all businesses" />
-      <Kpi label="Free-plan users" value={s.freeUsers} />
-      <Kpi label="Paid and active" value={s.paidActive} tone="good" />
-      <Kpi label="Expired / unpaid" value={s.paidExpired} tone="warn" note="paid plan that ran out" />
-      <Kpi label="With GST number" value={s.withGstNumber} />
-      <Kpi label="Came by referral" value={s.referred} />
-      <Kpi label="Revenue (paid orders)" value={money(s.payments.revenueInPaise)} tone="good" />
-    </section>
-    <section className="adm-two">
-      <div className="adm-card"><h2>Subscribers by plan</h2>
-        {s.byTier.map(row => <div className="adm-bar" key={row.tier}><span>{row.tier}</span><i style={{ width: `${(row.count / max) * 100}%` }} /><b>{row.count}</b></div>)}
-        <button className="secondary-button" onClick={() => go('subscribers')}>See the list</button></div>
-      <div className="adm-card"><h2>Payments and invoices</h2>
-        <dl className="adm-dl"><dt>Paid</dt><dd>{s.payments.paid}</dd><dt>Started, not paid</dt><dd>{s.payments.created}</dd><dt>Failed</dt><dd>{s.payments.failed}</dd>
-          {Object.entries(s.invoiceEmails).map(([key, count]) => [<dt key={`${key}k`}>Invoice: {MAIL_LABEL[key] ?? key}</dt>, <dd key={`${key}v`}>{count}</dd>])}</dl>
-        <button className="secondary-button" onClick={() => go('invoices')}>See invoices</button></div>
-    </section></>
-}
-
-function Subscribers() {
-  const [filter, setFilter] = useState<SubscriberFilter>({}), [draft, setDraft] = useState(''), [page, setPage] = useState(0), [exporting, setExporting] = useState(false), [error, setError] = useState('')
-  const list = useQuery({ queryKey: ['admin', 'subscribers', filter, page], queryFn: () => adminApi.subscribers(filter, page * PAGE, PAGE), placeholderData: keepPreviousData })
-  useEffect(() => { const timer = setTimeout(() => { setFilter(current => current.q === draft ? current : { ...current, q: draft }); setPage(0) }, 350); return () => clearTimeout(timer) }, [draft])
-  const set = (patch: SubscriberFilter) => { setFilter(current => ({ ...current, ...patch })); setPage(0) }
-  const total = list.data?.total ?? 0
-  const download = async () => { setExporting(true); setError(''); try { await adminApi.exportXlsx(filter) } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not export.') } finally { setExporting(false) } }
-  return <>
-    <div className="adm-tools">
-      <label className="adm-search"><Search size={15} /><input placeholder="Search name, phone, email, GST, referrer" value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      <select value={filter.pay ?? ''} onChange={event => set({ pay: event.target.value as PayState | '' })} aria-label="Payment status"><option value="">All payment states</option><option value="paid">Paid</option><option value="expired">Expired / unpaid</option><option value="free">Free plan</option></select>
-      <select value={filter.tier ?? ''} onChange={event => set({ tier: event.target.value })} aria-label="Plan"><option value="">All plans</option>{['free', 'starter', 'silver', 'gold', 'platinum', 'business_pro'].map(tier => <option key={tier} value={tier}>{tier}</option>)}</select>
-      <label className="adm-check"><input type="checkbox" checked={Boolean(filter.hasGst)} onChange={event => set({ hasGst: event.target.checked })} /> Has GST number</label>
-      <button className="primary-button" onClick={() => void download()} disabled={exporting}>{exporting ? <Loader2 className="spin" size={15} /> : <Download size={15} />} Export to Excel</button>
-    </div>
-    {error && <p className="adm-error" role="alert">{error}</p>}
-    <div className="adm-table"><table><thead><tr><th>Business</th><th>Contact</th><th>Plan</th><th>Payment</th><th>GST number</th><th>Referred by</th><th>Last payment</th><th>Invoice</th></tr></thead>
-      <tbody>{list.data?.rows.map(row => <tr key={row.businessId}>
-        <td><b>{row.businessName}</b><small>{row.ownerName ?? ''}{row.city ? ` · ${row.city}` : ''}</small></td>
-        <td>{row.phone ?? '—'}<small>{row.email ?? ''}</small></td>
-        <td className="cap">{row.tier}<small>{row.expiresAt ? `till ${day(row.expiresAt)}` : ''}</small></td>
-        <td><span className={`adm-pill ${row.payState}`}>{PAY_LABEL[row.payState]}</span></td>
-        <td>{row.subscriptionGstin ?? row.gstin ?? '—'}</td><td>{row.referredBy ?? '—'}</td>
-        <td>{money(row.lastPaymentPaise)}<small>{row.lastPaymentStatus ? `${row.lastPaymentStatus} · ${day(row.lastPaymentAt)}` : ''}</small></td>
-        <td>{row.invoiceNumber ?? '—'}<small>{row.invoiceEmail ? MAIL_LABEL[row.invoiceEmail] ?? row.invoiceEmail : ''}</small></td></tr>)}
-        {list.data && !list.data.rows.length && <tr><td colSpan={8} className="adm-muted">No subscribers match.</td></tr>}</tbody></table></div>
-    <div className="adm-pager"><span>{total ? `${page * PAGE + 1}–${Math.min(total, (page + 1) * PAGE)} of ${total}` : ''}</span>
-      <button className="secondary-button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-      <button className="secondary-button" disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)}>Next</button></div></>
-}
-
-function Invoices() {
-  const client = useQueryClient()
-  const list = useQuery({ queryKey: ['admin', 'invoices'], queryFn: adminApi.invoices })
-  const resend = useMutation({ mutationFn: adminApi.resend, onSettled: () => client.invalidateQueries({ queryKey: ['admin'] }) })
-  return <><div className="adm-tools"><button className="secondary-button" onClick={() => list.refetch()}><RefreshCw size={15} /> Refresh</button></div>
-    <div className="adm-table"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Plan</th><th>Total</th><th>Issued</th><th>Email</th><th /></tr></thead>
-      <tbody>{list.data?.rows.map(row => <tr key={row.id}><td><b>{row.number}</b></td><td>{row.customerName}<small>{row.customerEmail ?? ''}{row.customerGstin ? ` · ${row.customerGstin}` : ''}</small></td>
-        <td>{row.planName}</td><td>{money(row.totalInPaise)}</td><td>{day(row.issuedAt)}</td>
-        <td><span className={`adm-pill ${row.emailStatus === 'sent' ? 'paid' : row.emailStatus === 'failed' ? 'expired' : 'free'}`}>{MAIL_LABEL[row.emailStatus] ?? row.emailStatus}</span>{row.emailError && <small>{row.emailError}</small>}</td>
-        <td><button className="secondary-button" disabled={resend.isPending || !row.customerEmail} onClick={() => resend.mutate(row.id)}><Mail size={14} /> Send again</button></td></tr>)}
-        {list.data && !list.data.rows.length && <tr><td colSpan={7} className="adm-muted">No invoices yet. One is made for every paid order.</td></tr>}</tbody></table></div></>
+/** Ctrl K: jump to a page or find a shop by name, phone, email, GST or referrer. */
+function Finder({ onClose, onShop, onPage }: { onClose: () => void; onShop: (id: string) => void; onPage: (id: string) => void }) {
+  const [term, setTerm] = useState(''), [debounced, setDebounced] = useState(''), [sel, setSel] = useState(0), input = useRef<HTMLInputElement>(null)
+  useEffect(() => { input.current?.focus() }, [])
+  useEffect(() => { const t = setTimeout(() => setDebounced(term.trim()), 220); return () => clearTimeout(t) }, [term])
+  const shops = useQuery({ queryKey: ['adm', 'find', debounced], queryFn: () => adminApi.subscribers({ q: debounced }, 0, 6), enabled: debounced.length >= 2 })
+  const pages = ALL.filter(p => !term.trim() || p.label.toLowerCase().includes(term.trim().toLowerCase())).slice(0, 5)
+  const items = [...(shops.data?.rows ?? []).map(r => ({ key: r.businessId, label: r.businessName, sub: `${r.phone ?? ''} ${TIER_LABEL(r.tier)}`, run: () => onShop(r.businessId) })), ...pages.map(p => ({ key: p.id, label: p.label, sub: 'Go to page', run: () => onPage(p.id) }))]
+  return <div className="ad-modal-wrap top" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><div className="ad-palette" role="dialog" aria-label="Search">
+    <label><Search size={17} /><input ref={input} value={term} placeholder="Search a shop, phone, GST number, or a page" onChange={e => { setTerm(e.target.value); setSel(0) }}
+      onKeyDown={e => { if (e.key === 'Escape') onClose(); else if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(items.length - 1, s + 1)) } else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)) } else if (e.key === 'Enter') items[sel]?.run() }} /></label>
+    <ul>{items.map((it, i) => <li key={it.key} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={it.run}><b>{it.label}</b><small>{it.sub}</small></li>)}
+      {!items.length && <li className="none">{shops.isFetching ? 'Searching…' : 'No match'}</li>}</ul></div></div>
 }

@@ -282,3 +282,5 @@
 .party-detail-modal > header, .product-detail-modal > header { position: sticky; top: 0; z-index: 2; background: var(--surface); }
 .party-detail-modal > footer, .product-detail-modal > footer { position: sticky; bottom: 0; z-index: 2; }
 .party-detail-modal .party-detail-list { max-height: none; overflow: visible; }
+
+.party-detail-modal > footer, .product-detail-modal > footer { flex-wrap: wrap; }

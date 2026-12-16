@@ -4,6 +4,7 @@ import { ArrowRightLeft, CheckCircle2, ChevronDown, CircleAlert, FileText, Penci
 import { api, ApiError, businessQueryKey, type Business } from '../../lib/api'
 import { DOC_CONFIG, type DocKind, type ListedDoc as Doc } from '../../lib/documents'
 import { indiaToday, pushRecord } from '../../lib/sync'
+import { staffCan } from '../../lib/staff'
 import { refreshSyncLog, useSyncLog } from '../../lib/syncLog'
 import { Sk, SkeletonTable } from '../../components/Skeleton'
 import { PrintableSheet, type SheetDoc } from '../../components/print/PrintSheet'
@@ -143,7 +144,7 @@ function DocDetail({ business, doc, onClose, onEdit, onConvert, onDeleted }: { b
         </div></header>
       <PrintableSheet doc={sheet} />
       <div className="detail-body">
-        {!isReturn && !converted && <div className="doc-danger">{confirming ? <><span>Delete {doc.number} from every device?</span><button className="secondary-button" onClick={() => setConfirming(false)} disabled={busy}>Keep</button><button className="primary-button fd-danger" onClick={() => void remove()} disabled={busy}>{busy ? <><span className="spinner"/> Deleting…</> : 'Delete'}</button></> : <button className="doc-delete" onClick={() => setConfirming(true)}><Trash2 size={15}/> Delete {config.short.toLowerCase()}</button>}</div>}
+        {!isReturn && !converted && staffCan(api.session()?.staff, doc.kind === 'purchase_order' ? 'purchases_delete' : 'sales_delete') && <div className="doc-danger">{confirming ? <><span>Delete {doc.number} from every device?</span><button className="secondary-button" onClick={() => setConfirming(false)} disabled={busy}>Keep</button><button className="primary-button fd-danger" onClick={() => void remove()} disabled={busy}>{busy ? <><span className="spinner"/> Deleting…</> : 'Delete'}</button></> : <button className="doc-delete" onClick={() => setConfirming(true)}><Trash2 size={15}/> Delete {config.short.toLowerCase()}</button>}</div>}
         {error && <p className="ni-error" role="alert">{error}</p>}
       </div>
     </section>

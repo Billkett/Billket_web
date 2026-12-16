@@ -38,7 +38,21 @@ function fit(el: HTMLElement) {
 export function startFittingNumbers(root: Document = document) {
   if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return () => {}
   let frame = 0
-  const run = () => { frame = 0; root.querySelectorAll<HTMLElement>(FIT_SELECTOR).forEach(fit) }
+  const run = () => {
+    frame = 0
+    const figures = [...root.querySelectorAll<HTMLElement>(FIT_SELECTOR)]
+    figures.forEach(fit)
+    // Figures side by side share one size (the smallest any of them needed), so a row looks even.
+    const rows = new Map<Element, HTMLElement[]>()
+    for (const el of figures) { const row = el.parentElement?.parentElement; if (row) rows.set(row, [...(rows.get(row) ?? []), el]) }
+    for (const members of rows.values()) {
+      if (members.length < 2) continue
+      const sized = members.filter(el => el.style.fontSize)
+      if (!sized.length) continue
+      const smallest = Math.min(...sized.map(el => parseFloat(el.style.fontSize)))
+      for (const el of members) el.style.fontSize = `${smallest}px`
+    }
+  }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(run) }
   const mutations = new MutationObserver(schedule)
   mutations.observe(root.body, { childList: true, subtree: true, characterData: true })

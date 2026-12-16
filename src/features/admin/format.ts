@@ -22,3 +22,6 @@ export const statusTone = (s: string): Tone => ['paid', 'sent', 'completed', 'sy
 export type Toast = { id: number; tone: 'good' | 'bad' | 'info'; text: string }
 export const ToastCtx = createContext<(text: string, tone?: Toast['tone']) => void>(() => undefined)
 export const useToast = () => useContext(ToastCtx)
+
+export const initials = (name: string) => (name.match(/[A-Za-z0-9]+/g) ?? ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase()
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

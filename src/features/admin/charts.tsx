@@ -29,7 +29,7 @@ export function BarList({ rows, format = String, color = 'var(--ad-brand)' }: { 
   return <div className="ad-barlist">{rows.map(r => <div key={r.label} className="row"><span title={r.label}>{r.label}</span><i><u style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: color }} /></i><b>{format(r.value)}</b></div>)}</div>
 }
 
-const PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#64748b']
+const PALETTE = ['#2e3192', '#3f51b5', '#059669', '#f59e0b', '#1d5fd1', '#94a3b8']
 export function Donut({ parts, center }: { parts: { label: string; value: number }[]; center?: { big: string; small: string } }) {
   const total = parts.reduce((s, p) => s + p.value, 0) || 1
   const R = 52, C = 2 * Math.PI * R

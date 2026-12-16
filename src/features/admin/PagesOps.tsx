@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Database, RefreshCw } from 'lucide-react'
 import { adminApi } from '../../lib/adminApi'
 import { Badge, Card, Empty, ErrorBox, PageHead, Segmented, Skeleton, Stat, Table } from './kit'
-import { ago, dayTime, statusTone, useToast } from './format'
+import { ago, cap, dayTime, statusTone, useToast } from './format'
 
 export function Support({ openShop }: { openShop: (id: string) => void }) {
   const [status, setStatus] = useState('failed'), qc = useQueryClient(), toast = useToast()
@@ -14,7 +14,7 @@ export function Support({ openShop }: { openShop: (id: string) => void }) {
     <Card pad={false}>{q.isError ? <ErrorBox error={q.error} retry={() => q.refetch()} /> : !q.data ? <Skeleton rows={6} /> :
       <Table rows={q.data.slice(0, 100)} rowKey={r => r.id} empty={<Empty title={status === 'failed' ? 'No failed syncs' : 'Nothing here'} hint="Everything is syncing normally." />} cols={[
         { key: 'b', head: 'Shop', render: r => r.business ? <a className="ad-link" onClick={() => openShop(r.business!.id)}>{r.business.name}</a> : '—' },
-        { key: 'e', head: 'What', render: r => <>{r.entity}<small>{r.entityId.slice(0, 8)}</small></> }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+        { key: 'e', head: 'What', render: r => <>{r.entity}<small>{r.entityId.slice(0, 8)}</small></> }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{cap(r.status)}</Badge> },
         { key: 'x', head: 'Error', render: r => <small title={r.lastError ?? ''}>{(r.lastError ?? '').slice(0, 70) || '—'}</small> }, { key: 'c', head: 'When', render: r => ago(r.createdAt) },
         { key: 'r', head: '', render: r => r.status === 'failed' ? <button className="ad-btn" disabled={retry.isPending} onClick={() => retry.mutate(r.id)}><RefreshCw size={14} /> Retry</button> : null }]} />}</Card>
   </>
@@ -29,7 +29,7 @@ export function Compliance() {
     {q.isError ? <ErrorBox error={q.error} retry={() => q.refetch()} /> : !q.data ? <Skeleton rows={5} /> : <>
       <div className="ad-stats three"><Stat label="Completed" value={q.data.summary.completed} tone="good" /><Stat label="Failed" value={q.data.summary.failed} tone={q.data.summary.failed ? 'bad' : undefined} /><Stat label="Payment records kept" value={q.data.summary.retainedPaymentRecords} note="kept by law" /></div>
       <Card pad={false}><Table rows={q.data.requests} rowKey={r => r.id} empty={<Empty title="No requests yet" />} cols={[
-        { key: 'k', head: 'Request', render: r => <>{r.kind}<small>{r.channel}</small></> }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+        { key: 'k', head: 'Request', render: r => <>{r.kind}<small>{r.channel}</small></> }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{cap(r.status)}</Badge> },
         { key: 'u', head: 'Subject', render: r => <small>{r.subject}</small> }, { key: 'b', head: 'Shops', align: 'right', render: r => r.businessCount },
         { key: 'd', head: 'Created', render: r => dayTime(r.createdAt) }, { key: 'e', head: 'Error', render: r => r.errorCode ?? '—' },
         { key: 'r', head: '', render: r => r.canRetry ? <button className="ad-btn" disabled={retry.isPending} onClick={() => retry.mutate(r.id)}>Finish deletion</button> : null }]} /></Card></>}

@@ -3,8 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Download, Mail, RefreshCw, Search } from 'lucide-react'
 import { adminApi } from '../../lib/adminApi'
 import { BarList } from './charts'
-import { Badge, Card, Empty, ErrorBox, PageHead, Pager, Segmented, Skeleton, Stat, Table } from './kit'
-import { MAIL_LABEL, TIER_LABEL, day, money, moneyShort, statusTone, useToast } from './format'
+import { Avatar, Badge, Card, Empty, ErrorBox, PageHead, Pager, Segmented, Skeleton, Stat, Table } from './kit'
+import { cap, day, MAIL_LABEL, money, moneyShort, statusTone, TIER_LABEL, useToast } from './format'
 
 export function Payments({ openShop }: { openShop: (id: string) => void }) {
   const [status, setStatus] = useState(''), [term, setTerm] = useState(''), [page, setPage] = useState(0)
@@ -25,10 +25,10 @@ export function Payments({ openShop }: { openShop: (id: string) => void }) {
     </div>
     <Card pad={false}>{q.isError ? <ErrorBox error={q.error} retry={() => q.refetch()} /> : !q.data ? <Skeleton rows={8} /> : <>
       <Table rows={q.data.rows} rowKey={r => r.id} onRow={r => openShop(r.businessId)} empty={<Empty title="No payments yet" />} cols={[
-        { key: 'b', head: 'Business', render: r => <><b>{r.businessName}</b><small>{r.phone ?? ''}</small></> },
+        { key: 'b', head: 'Business', render: r => <div className="ad-who"><Avatar name={r.businessName} /><div><b>{r.businessName}</b><small>{r.phone ?? ''}</small></div></div> },
         { key: 'p', head: 'Plan', render: r => TIER_LABEL(r.tier) },
         { key: 'a', head: 'Amount', align: 'right', render: r => money(r.amountInPaise) },
-        { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status === 'created' ? 'Not paid' : r.status}</Badge> },
+        { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status === 'created' ? 'Not paid' : cap(r.status)}</Badge> },
         { key: 'd', head: 'Date', render: r => day(r.paidAt ?? r.createdAt) },
         { key: 'o', head: 'Razorpay', render: r => <small>{r.paymentId ?? r.orderId}</small> },
         { key: 'i', head: 'Invoice', render: r => r.invoiceNumber ? <>{r.invoiceNumber}<small>{MAIL_LABEL[r.invoiceEmail ?? ''] ?? ''}</small></> : '—' }]} />
@@ -45,7 +45,7 @@ export function Renewals({ openShop }: { openShop: (id: string) => void }) {
     <div className="ad-stats three"><Stat label="Ending soon" value={q.data?.upcoming ?? 0} tone="warn" /><Stat label="Already ended (30d)" value={q.data?.overdue ?? 0} tone={q.data?.overdue ? 'bad' : undefined} /><Stat label="Window" value={`${days} days`} /></div>
     <Card pad={false}>{q.isError ? <ErrorBox error={q.error} retry={() => q.refetch()} /> : !q.data ? <Skeleton rows={6} /> :
       <Table rows={q.data.rows} rowKey={r => r.businessId} onRow={r => openShop(r.businessId)} empty={<Empty title="No renewals in this window" hint="Nothing ends soon." />} cols={[
-        { key: 'b', head: 'Business', render: r => <><b>{r.businessName}</b><small>{r.ownerName ?? ''}</small></> },
+        { key: 'b', head: 'Business', render: r => <div className="ad-who"><Avatar name={r.businessName} /><div><b>{r.businessName}</b><small>{r.ownerName ?? ''}</small></div></div> },
         { key: 'c', head: 'Contact', render: r => <>{r.phone ?? '—'}<small>{r.email ?? ''}</small></> },
         { key: 'p', head: 'Plan', render: r => TIER_LABEL(r.tier) },
         { key: 'e', head: 'Ends', sort: (a, b) => a.daysLeft - b.daysLeft, render: r => <>{day(r.expiresAt)}<small>{r.overdue ? `${-r.daysLeft} d ago` : r.daysLeft === 0 ? 'today' : `in ${r.daysLeft} d`}</small></> },

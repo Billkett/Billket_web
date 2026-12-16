@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle2, Info, Loader2, X } from 'lucide-react'
-import { ToastCtx, type Tone, type Toast } from './format'
+import { ToastCtx, initials, type Tone, type Toast } from './format'
 
 export const Badge = ({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) => <span className={`ad-badge ${tone}`}>{children}</span>
 export const Card = ({ title, action, children, pad = true }: { title?: ReactNode; action?: ReactNode; children: ReactNode; pad?: boolean }) =>
@@ -9,9 +9,11 @@ export const Card = ({ title, action, children, pad = true }: { title?: ReactNod
 export const PageHead = ({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) =>
   <div className="ad-pagehead"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div><div className="ad-actions">{actions}</div></div>
 
-export const Stat = ({ label, value, note, tone, change }: { label: string; value: ReactNode; note?: string; tone?: Tone; change?: number }) =>
-  <div className={`ad-stat ${tone ?? ''}`}><span>{label}</span><b className="fit-number">{value}</b>
-    {change !== undefined ? <em className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}% vs previous</em> : note ? <em>{note}</em> : null}</div>
+export const Stat = ({ label, value, note, tone, change, icon }: { label: string; value: ReactNode; note?: string; tone?: Tone | 'info'; change?: number; icon?: ReactNode }) =>
+  <div className={`ad-stat ${tone ?? ''}`}><span className="lbl">{label}{icon && <span className="ico" aria-hidden="true">{icon}</span>}</span><b className="fit-number">{value}</b>
+    {change !== undefined ? <em className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}% vs previous period</em> : <em>{note ?? ''}</em>}</div>
+
+export const Avatar = ({ name, small }: { name: string; small?: boolean }) => <span className={`ad-avatar ${small ? 'sm' : ''}`} aria-hidden="true">{initials(name)}</span>
 
 export const Empty = ({ title, hint }: { title: string; hint?: string }) => <div className="ad-empty"><b>{title}</b>{hint && <span>{hint}</span>}</div>
 export const Busy = ({ label = 'Loading…' }: { label?: string }) => <div className="ad-busy"><Loader2 className="spin" size={16} /> {label}</div>

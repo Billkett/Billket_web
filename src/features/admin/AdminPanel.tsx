@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { Activity, BarChart3, BellRing, CreditCard, FileText, Gift, LayoutDashboard, Loader2, LogOut, Menu, Moon, Search, ShieldCheck, Sun, Users, UsersRound, Wrench, ScrollText, Scale } from 'lucide-react'
-import { AdminError, adminApi, adminToken, setAdminToken } from '../../lib/adminApi'
+import { Activity, BellRing, ChevronRight, CreditCard, FileText, Gift, LayoutDashboard, Loader2, LogOut, Menu, Moon, Search, Sun, Users, UsersRound, Wrench, ScrollText, Scale } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ADMIN_PANEL_PATH, AdminError, adminApi, adminToken, setAdminToken } from '../../lib/adminApi'
 import { Customers, Dashboard, ShopDrawer } from './PagesCustomers'
 import { Invoices, Payments, Referrals, Renewals } from './PagesMoney'
 import { AuditLog, Compliance, Support, System, Team } from './PagesOps'
-import { ToastHost } from './kit'
+import { Avatar, ToastHost } from './kit'
 import { TIER_LABEL } from './format'
 import './AdminPanel.css'
 
@@ -42,7 +43,7 @@ function Login({ onDone }: { onDone: () => void }) {
     finally { setBusy(false) }
   }
   return <main className="ad-login"><form className="ad-card ad-loginbox" onSubmit={submit}>
-    <span className="ad-logo"><ShieldCheck size={22} /></span><h1>Billket Admin</h1><p>Sign in with your administrator account.</p>
+    <img src="/billket-logo.png" alt="" /><div><h1>Billket Admin</h1><p>Sign in with your administrator account.</p></div>
     <label className="ad-field">Email<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required autoFocus /></label>
     <label className="ad-field">Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
     {error && <p className="ad-error" role="alert">{error}</p>}
@@ -60,25 +61,35 @@ const NAV: { group: string; items: { id: string; label: string; icon: typeof Use
 const ALL = NAV.flatMap(g => g.items)
 
 function Console({ onSignOut, theme }: { onSignOut: () => void; theme: { mode: string; toggle: () => void } }) {
-  const [page, setPage] = useState(() => location.hash.slice(1) || 'dashboard'), [menu, setMenu] = useState(false), [shop, setShop] = useState<string | null>(null), [find, setFind] = useState(false)
+  const where = useLocation(), navigate = useNavigate()
+  const page = where.pathname.slice(ADMIN_PANEL_PATH.length).split('/').filter(Boolean)[0] ?? 'dashboard'
+  const [menu, setMenu] = useState(false), [shop, setShop] = useState<string | null>(null), [find, setFind] = useState(false)
   const me = useQuery({ queryKey: ['adm', 'me'], queryFn: adminApi.me })
-  useEffect(() => { const h = () => setPage(location.hash.slice(1) || 'dashboard'); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  const health = useQuery({ queryKey: ['adm', 'live'], queryFn: adminApi.health, refetchInterval: 60_000 })
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true) } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [])
-  const go = (id: string) => { location.hash = id; setPage(id); setMenu(false); window.scrollTo({ top: 0 }) }
   const current = ALL.find(i => i.id === page) ?? ALL[0]
+  const go = (id: string) => { navigate(`${ADMIN_PANEL_PATH}/${id}`); setMenu(false); window.scrollTo({ top: 0 }) }
+  // /biswa/dmr/76299 and unknown pages settle on a real page address.
+  useEffect(() => { if (page !== current.id || !where.pathname.slice(ADMIN_PANEL_PATH.length).replace(/\//g, '')) navigate(`${ADMIN_PANEL_PATH}/${current.id}`, { replace: true }) }, [page, current.id, where.pathname, navigate])
+  const live = health.isError ? 'off' : health.data?.status === 'healthy' ? 'on' : 'wait'
   return <div className="ad-shell">
-    <aside className={`ad-side ${menu ? 'open' : ''}`}><div className="ad-brand"><span className="ad-logo sm"><BarChart3 size={16} /></span><b>Billket</b><em>Admin</em></div>
-      <nav>{NAV.map(g => <div key={g.group}><h4>{g.group}</h4>{g.items.map(i => <button key={i.id} className={i.id === current.id ? 'on' : ''} onClick={() => go(i.id)}><i.icon size={17} />{i.label}</button>)}</div>)}</nav>
-      <div className="ad-me"><div><b>{me.data?.name ?? '…'}</b><small>{me.data?.role === 'superadmin' ? 'Super administrator' : 'Administrator'}</small></div></div></aside>
+    <aside className={`ad-side ${menu ? 'open' : ''}`} aria-label="Admin menu">
+      <div className="ad-brand"><img src="/billket-logo.png" alt="" /><div><b>Billket</b><small>Admin console</small></div></div>
+      <nav>{NAV.map(g => <div key={g.group}><h4>{g.group}</h4>{g.items.map(i => <button key={i.id} className={i.id === current.id ? 'on' : ''} aria-current={i.id === current.id ? 'page' : undefined} onClick={() => go(i.id)}><i.icon size={18} />{i.label}</button>)}</div>)}</nav>
+      <div className="ad-sidecard"><small>Every action here is logged</small><b>Audit trail on</b><button onClick={() => go('audit')}>View audit log</button></div>
+      <div className="ad-user"><Avatar name={me.data?.name ?? 'A'} /><div><b>{me.data?.name ?? '…'}</b><small>{me.data?.role === 'superadmin' ? 'Super administrator' : 'Administrator'}</small></div>
+        <button className="ad-icon" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={17} /></button></div>
+    </aside>
     {menu && <div className="ad-scrim" onClick={() => setMenu(false)} />}
     <div className="ad-main">
-      <header className="ad-top"><button className="ad-icon menu" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button>
-        <button className="ad-find" onClick={() => setFind(true)}><Search size={15} /> Search shops, phones, GST… <kbd>Ctrl K</kbd></button>
+      <header className="ad-top"><button className="ad-icon menu" aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={20} /></button>
+        <div className="ad-crumb"><span>Admin</span><ChevronRight size={14} /><b>{current.label}</b></div>
+        {live !== 'wait' && <span className={`ad-live ${live === 'off' ? 'off' : ''}`} title={live === 'off' ? 'The server did not answer' : 'The server is healthy'}><i />{live === 'off' ? 'Offline' : 'Live'}</span>}
         <button className="ad-icon" aria-label="Switch theme" onClick={theme.toggle}>{theme.mode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-        <button className="ad-btn" onClick={onSignOut}><LogOut size={15} /> Sign out</button></header>
+        <button className="ad-find" aria-label="Jump to a shop or page" onClick={() => setFind(true)}><Search size={16} /><span>Jump to…</span><kbd>Ctrl K</kbd></button></header>
       <main className="ad-content" key={current.id}>
         {current.id === 'dashboard' && <Dashboard go={go} />}
         {current.id === 'customers' && <Customers openShop={setShop} />}

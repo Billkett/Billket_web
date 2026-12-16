@@ -138,7 +138,8 @@ function Application() {
   const elsewhere = siteRedirect(window.location.href)
   if (elsewhere) { window.location.replace(elsewhere); return null }
   // Billket Docs is public and static: it never needs sign-in or the Billket server.
-  if (loc.pathname.replace(/\/+$/, '') === ADMIN_PANEL_PATH) return <Suspense fallback={<PageSkeleton label="Loading" />}><AdminPanel /></Suspense>
+  const adminPath = loc.pathname.replace(/\/+$/, '')
+  if (adminPath === ADMIN_PANEL_PATH || adminPath.startsWith(`${ADMIN_PANEL_PATH}/`)) return <Suspense fallback={<PageSkeleton label="Loading" />}><AdminPanel /></Suspense>
   if (loc.pathname === '/docs' || loc.pathname.startsWith('/docs/')) return <Suspense fallback={<PageSkeleton label="Loading Billket Docs" />}><DocsApp /></Suspense>
   // Privacy, Terms and account deletion are public: no sign-in, no business needed.
   if (LEGAL_PATHS.has(loc.pathname)) return <Suspense fallback={<PageSkeleton label="Loading page" />}>

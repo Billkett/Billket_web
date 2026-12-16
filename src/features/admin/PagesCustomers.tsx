@@ -1,40 +1,48 @@
 import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Search } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BadgeCheck, CalendarClock, Download, Search, Store, TrendingDown, TrendingUp } from 'lucide-react'
 import { adminApi, type Insights, type PayState, type SubscriberFilter } from '../../lib/adminApi'
 import { AreaChart, BarList, Donut } from './charts'
-import { Badge, Card, Drawer, Empty, ErrorBox, Modal, PageHead, Pager, Segmented, Skeleton, Stat, Table } from './kit'
-import { PAY_LABEL, TIER_LABEL, ago, day, dayTime, money, moneyShort, payTone, statusTone, useToast } from './format'
+import { Avatar, Badge, Card, Drawer, Empty, ErrorBox, Modal, PageHead, Pager, Segmented, Skeleton, Stat, Table } from './kit'
+import { ago, cap, day, dayTime, money, moneyShort, PAY_LABEL, payTone, statusTone, TIER_LABEL, useToast } from './format'
 
 const RANGES = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: '1 year' }]
+
+const Delta = ({ pct }: { pct: number }) => <span className={`ad-pill ${pct > 0 ? '' : pct < 0 ? 'down' : 'flat'}`}>{pct > 0 ? <TrendingUp size={13} /> : pct < 0 ? <TrendingDown size={13} /> : null}{pct > 0 ? '+' : ''}{pct}%</span>
 
 export function Dashboard({ go }: { go: (page: string) => void }) {
   const [days, setDays] = useState(30)
   const q = useQuery({ queryKey: ['adm', 'dash', days], queryFn: () => adminApi.dashboard(days), placeholderData: keepPreviousData })
   if (q.isError) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   const d: Insights | undefined = q.data
+  const range = RANGES.find(r => r.value === days)?.label ?? ''
   return <>
-    <PageHead title="Dashboard" sub="How Billket is doing" actions={<Segmented value={days} options={RANGES} onChange={setDays} />} />
+    <PageHead title="Dashboard" sub="How Billket is doing across all shops" actions={<Segmented value={days} options={RANGES} onChange={setDays} />} />
     {!d ? <Skeleton rows={6} /> : <>
-      <div className="ad-stats">
-        <Stat label="Total subscribers" value={d.kpis.totalSubscribers} note={`${d.kpis.free} on the free plan`} />
-        <Stat label={`New sign-ups (${d.days}d)`} value={d.kpis.signups.value} change={d.kpis.signups.changePct} />
-        <Stat label={`Revenue (${d.days}d)`} value={moneyShort(d.kpis.revenueInPaise.value)} change={d.kpis.revenueInPaise.changePct} tone="good" />
-        <Stat label="Paying now" value={d.kpis.paidActive} note={`${d.kpis.conversionPct}% have ever paid`} tone="good" />
-        <Stat label="Expired / unpaid" value={d.kpis.expired} note="paid plan that ran out" tone={d.kpis.expired ? 'bad' : undefined} />
-        <Stat label="Renewals due (30d)" value={d.kpis.renewalsDue30} note="see the Renewals page" tone={d.kpis.renewalsDue30 ? 'warn' : undefined} />
-        <Stat label="Active shops (7d)" value={d.kpis.activeShops7d} note="synced in the last week" />
-        <Stat label={`Paid orders (${d.days}d)`} value={d.kpis.paidOrders.value} change={d.kpis.paidOrders.changePct} />
+      <div className="ad-dash-top">
+        <section className="ad-hero" aria-label="Snapshot">
+          <div><h2>Last {range} at a glance</h2><p>Compared with the {range} before</p></div>
+          <div className="ad-hero-grid">
+            <div><span>Revenue</span><b className="fit-number">{moneyShort(d.kpis.revenueInPaise.value)}</b><Delta pct={d.kpis.revenueInPaise.changePct} /></div>
+            <div><span>New sign-ups</span><b className="fit-number">{d.kpis.signups.value}</b><Delta pct={d.kpis.signups.changePct} /></div>
+            <div><span>Paid orders</span><b className="fit-number">{d.kpis.paidOrders.value}</b><Delta pct={d.kpis.paidOrders.changePct} /></div>
+          </div>
+          <footer><span>{d.kpis.totalSubscribers} shops in total, {d.kpis.conversionPct}% have paid</span><button onClick={() => go('payments')}>Open payments <ArrowRight size={15} /></button></footer>
+        </section>
+        <Card title="Subscribers by plan" action={<button className="ad-link" onClick={() => go('customers')}>See customers</button>}>
+          <Donut parts={d.planMix.map(p => ({ label: TIER_LABEL(p.tier), value: p.count }))} center={{ big: String(d.kpis.totalSubscribers), small: 'shops' }} /></Card>
+      </div>
+      <div className="ad-stats four">
+        <Stat label="Paying now" value={d.kpis.paidActive} note="plan is active" tone="good" icon={<BadgeCheck size={17} />} />
+        <Stat label="Expired / unpaid" value={d.kpis.expired} note="paid plan that ran out" tone={d.kpis.expired ? 'bad' : undefined} icon={<AlertTriangle size={17} />} />
+        <Stat label="Renewals due" value={d.kpis.renewalsDue30} note="ending in the next 30 days" tone={d.kpis.renewalsDue30 ? 'warn' : undefined} icon={<CalendarClock size={17} />} />
+        <Stat label="Active shops" value={d.kpis.activeShops7d} note="synced in the last 7 days" tone="info" icon={<Store size={17} />} />
       </div>
       <div className="ad-grid2">
         <Card title="Revenue"><AreaChart label="Revenue over time" points={d.series.map(p => ({ x: p.date, y: p.revenueInPaise }))} format={moneyShort} color="var(--ad-good)" /></Card>
         <Card title="New sign-ups"><AreaChart label="Sign-ups over time" points={d.series.map(p => ({ x: p.date, y: p.signups }))} format={n => String(Math.round(n))} /></Card>
       </div>
-      <div className="ad-grid2">
-        <Card title="Subscribers by plan" action={<button className="ad-link" onClick={() => go('customers')}>See customers</button>}>
-          <Donut parts={d.planMix.map(p => ({ label: TIER_LABEL(p.tier), value: p.count }))} center={{ big: String(d.kpis.totalSubscribers), small: 'shops' }} /></Card>
-        <Card title="Where shops are">{d.topStates.length ? <BarList rows={d.topStates.map(s => ({ label: s.state, value: s.count }))} /> : <Empty title="No state saved yet" hint="Shops add their state in Business details." />}</Card>
-      </div>
+      <Card title="Where shops are">{d.topStates.length ? <BarList rows={d.topStates.map(s => ({ label: s.state, value: s.count }))} /> : <Empty title="No state saved yet" hint="Shops add their state in Business details." />}</Card>
     </>}
   </>
 }
@@ -62,13 +70,12 @@ export function Customers({ openShop }: { openShop: (id: string) => void }) {
     <Card pad={false}>
       {q.isError ? <ErrorBox error={q.error} retry={() => q.refetch()} /> : !q.data ? <Skeleton rows={8} /> : <>
         <Table rows={q.data.rows} rowKey={r => r.businessId} onRow={r => openShop(r.businessId)} empty={<Empty title="No customers match" hint="Try clearing a filter." />} cols={[
-          { key: 'n', head: 'Business', sort: (a, b) => a.businessName.localeCompare(b.businessName), render: r => <><b>{r.businessName}</b><small>{[r.ownerName, r.city].filter(Boolean).join(' · ')}</small></> },
+          { key: 'n', head: 'Business', sort: (a, b) => a.businessName.localeCompare(b.businessName), render: r => <div className="ad-who"><Avatar name={r.businessName} /><div><b>{r.businessName}</b><small>{[r.ownerName, r.city].filter(Boolean).join(' · ')}</small></div></div> },
           { key: 'c', head: 'Contact', render: r => <>{r.phone ?? '—'}<small>{r.email ?? ''}</small></> },
           { key: 'p', head: 'Plan', render: r => <>{TIER_LABEL(r.tier)}<small>{r.expiresAt ? `Till ${day(r.expiresAt)}` : ''}</small></> },
-          { key: 's', head: 'Payment', render: r => <Badge tone={payTone(r.payState)}>{PAY_LABEL[r.payState]}</Badge> },
+          { key: 's', head: 'Payment', render: r => <><Badge tone={payTone(r.payState)}>{PAY_LABEL[r.payState]}</Badge>{r.lastPaymentPaise != null && <small>Last {money(r.lastPaymentPaise)} · {day(r.lastPaymentAt)}</small>}</> },
           { key: 'g', head: 'GST number', render: r => r.subscriptionGstin ?? r.gstin ?? '—' },
           { key: 'r', head: 'Referred by', render: r => r.referredBy ?? '—' },
-          { key: 'l', head: 'Last payment', align: 'right', render: r => <>{money(r.lastPaymentPaise)}<small>{r.lastPaymentAt ? day(r.lastPaymentAt) : ''}</small></> },
         ]} />
         <Pager page={page} size={25} total={q.data.total} onPage={setPage} />
       </>}
@@ -90,7 +97,7 @@ export function ShopDrawer({ id, onClose }: { id: string | null; onClose: () => 
         <div><span>Plan ends</span><b>{day(b!.subscriptionExpiresAt)}</b></div>
         <div><span>Joined</span><b>{day(b!.createdAt)}</b></div>
         <div><span>Phone</span><b>{b!.phone ?? '—'}</b></div>
-        <div><span>Email</span><b>{b!.email ?? p.owner?.email ?? '—'}</b></div>
+        <div><span>Email</span><b>{[b!.email, p.owner?.email].find(e => e && !/@phone\.billapp\.in$/i.test(e)) ?? '—'}</b></div>
         <div><span>GST number</span><b>{b!.gstin ?? '—'}</b></div>
         <div><span>Referred by</span><b>{b!.referredBy ?? '—'}</b></div>
         <div><span>Last bill</span><b>{p.lastBillAt ? ago(p.lastBillAt) : 'none yet'}</b></div>
@@ -102,7 +109,7 @@ export function ShopDrawer({ id, onClose }: { id: string | null; onClose: () => 
       <h3 className="ad-h3">Payments</h3>
       {p.orders.length ? <Table rows={p.orders} rowKey={r => r.id} cols={[
         { key: 'd', head: 'Date', render: r => day(r.paidAt ?? r.createdAt) }, { key: 't', head: 'Plan', render: r => TIER_LABEL(r.tier) },
-        { key: 'a', head: 'Amount', align: 'right', render: r => money(r.amountInPaise) }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+        { key: 'a', head: 'Amount', align: 'right', render: r => money(r.amountInPaise) }, { key: 's', head: 'Status', render: r => <Badge tone={statusTone(r.status)}>{r.status === 'created' ? 'Not paid' : cap(r.status)}</Badge> },
         { key: 'i', head: 'Invoice', render: r => r.invoiceNumber ?? '—' }]} /> : <Empty title="No payments" />}
       <h3 className="ad-h3">Devices</h3>
       {p.devices.length ? <Table rows={p.devices} rowKey={r => r.id} cols={[

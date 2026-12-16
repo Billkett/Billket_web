@@ -6,7 +6,7 @@ import { API_BASE_URL } from './api'
  * server are what protect it.
  */
 export const ADMIN_PANEL_PATH = ((import.meta.env.VITE_ADMIN_PANEL_PATH as string | undefined) || '/biswa/dmr/76299').replace(/\/+$/, '')
-const PREFIX = ((import.meta.env.VITE_ADMIN_API_PREFIX as string | undefined) || 'admin').replace(/^\/+|\/+$/g, '')
+const PREFIX = ((import.meta.env.VITE_ADMIN_API_PREFIX as string | undefined) || 'ops/76299').replace(/^\/+|\/+$/g, '')
 const base = () => `${API_BASE_URL}/api/v1/${PREFIX}`
 const TOKEN_KEY = 'billket.admin.token'
 

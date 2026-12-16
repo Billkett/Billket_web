@@ -45,6 +45,9 @@ jobs:
           VITE_ALLOW_INSECURE_HTTP: 'false'
           VITE_PUBLIC_SITE_URL: https://www.billket.com
           VITE_APP_URL: https://app.billket.com
+          # Error reports go to Sentry (project billket-web). A DSN only lets events in; it is not a secret.
+          VITE_SENTRY_DSN: https://364c8cd572f9bbf14a603a393afcd2ba@o4512214034677760.ingest.us.sentry.io/4512612309073920
+          VITE_SENTRY_ENVIRONMENT: production
         run: npm run build
       - name: No local addresses in the build
         run: bash scripts/check-build.sh

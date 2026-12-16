@@ -1,12 +1,14 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ImagePlus, Loader2, Palette, Save, Trash2 } from 'lucide-react'
+import { Check, ImagePlus, PenLine, Loader2, Palette, Save, Trash2 } from 'lucide-react'
 import { ApiError, type Business } from '../../lib/api'
 import { BILL_COLORS, BILL_THEMES, designPayload, readLogo, writeLogo, type BillDesign as Design, type BillFlag } from '../../lib/billDesign'
 import { pushRecord } from '../../lib/sync'
 import { refreshSyncLog } from '../../lib/syncLog'
 import { Field } from '../../components/FormDialog'
 import { BillPreview } from './BillPreview'
+import { SignatureCrop } from '../../components/SignatureCrop'
+import { readSignature, writeSignature } from '../../lib/signature'
 
 const TOGGLES: [BillFlag, string][] = [
   ['show_hsn_column', 'HSN column'], ['show_unit_column', 'Unit with quantity'], ['show_discount_column', 'Discount column'], ['show_tax_column', 'GST column'],
@@ -21,6 +23,8 @@ export function BillDesign({ business, loaded }: { business: Business; loaded: D
   const [initial, setInitial] = useState(loaded)
   const [design, setDesign] = useState(loaded)
   const [logo, setLogo] = useState(() => readLogo(business.id))
+  const [signature, setSignature] = useState(() => readSignature(business.id))
+  const [cropping, setCropping] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const card = useRef<HTMLElement>(null)
   const [message, setMessage] = useState('')
@@ -36,6 +40,14 @@ export function BillDesign({ business, loaded }: { business: Business; loaded: D
     reader.onload = () => { const url = String(reader.result); writeLogo(business.id, url); setLogo(url); setError('') }
     reader.readAsDataURL(file)
   }
+  const pickSignature = (file?: File) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setError('Choose a PNG or JPG picture of your signature.'); return }
+    if (file.size > 4 * 1024 * 1024) { setError('Use a picture under 4 MB.'); return }
+    const reader = new FileReader()
+    reader.onload = () => { setCropping(String(reader.result)); setError('') }
+    reader.readAsDataURL(file)
+  }
   const save = async () => {
     setSaving(true); setError('')
     const payload = designPayload(design)
@@ -48,7 +60,7 @@ export function BillDesign({ business, loaded }: { business: Business; loaded: D
   }
 
   return <section ref={card} className="set-card bill-design" style={{ '--bill-accent': design.primary_color_hex } as CSSProperties}>
-    <BillPreview business={business} design={design} logo={logo} anchor={card} />
+    <BillPreview business={business} design={design} logo={logo} signatureImage={signature} anchor={card} />
     <header><span><Palette size={18}/></span><div><h2>Bill design</h2><p>Theme, colour and what prints on your invoices — the same settings as the app.</p></div></header>
     <div className="bd-themes">{BILL_THEMES.map(theme => <button type="button" key={theme.id} className={`bd-theme look-${theme.look} ${design.theme_style === theme.id ? 'active' : ''}`} onClick={() => set('theme_style', theme.id)} aria-pressed={design.theme_style === theme.id}>
       <span className="bd-preview"><i /><i /><i /><i /></span><b>{theme.name}</b><em>{theme.description}</em>{design.theme_style === theme.id && <span className="bd-check"><Check size={13}/></span>}</button>)}</div>
@@ -57,6 +69,10 @@ export function BillDesign({ business, loaded }: { business: Business; loaded: D
       <label className="secondary-button">{logo ? 'Change' : 'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { void pickLogo(event.target.files?.[0]); event.target.value = '' }} /></label>
       {logo && <button type="button" className="icon-button" aria-label="Remove logo" onClick={() => { writeLogo(business.id, null); setLogo(null) }}><Trash2 size={16}/></button>}
       <select value={design.logo_placement} onChange={event => set('logo_placement', event.target.value)} aria-label="Logo position"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option><option value="hidden">Hidden</option></select></div>
+    <div className="bd-logo">{signature ? <img src={signature} alt="Your signature" /> : <span><PenLine size={20}/></span>}<div><b>Signature</b><em>Printed in the signature box on bills printed from this browser. Each phone keeps its own signature picture, as in the app.</em></div>
+      <label className="secondary-button">{signature ? 'Change' : 'Upload'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { pickSignature(event.target.files?.[0]); event.target.value = '' }} /></label>
+      {signature && <button type="button" className="icon-button" aria-label="Remove signature" onClick={() => { writeSignature(business.id, null); setSignature(null) }}><Trash2 size={16}/></button>}</div>
+    {cropping && <SignatureCrop source={cropping} onCancel={() => setCropping(null)} onDone={png => { writeSignature(business.id, png); setSignature(png); setCropping(null); setMessage('Signature saved on this browser. Switch on “Signature box” below to print it.') }} />}
     <div className="bd-toggles">{TOGGLES.map(([key, label]) => <label key={key}><input type="checkbox" checked={design[key]} onChange={event => set(key, event.target.checked)} />{label}</label>)}</div>
     <div className="fd-grid">
       <Field label="Bill title" optional hint="Default: TAX INVOICE"><input value={design.custom_title_override} onChange={event => set('custom_title_override', event.target.value)} placeholder="TAX INVOICE" /></Field>

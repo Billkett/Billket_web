@@ -52,7 +52,7 @@ function clampPos(point: Point, width: number, height: number): Point {
  * Small floating preview of a bill, bottom-left, while the Bill design card is on screen.
  * It draws the same sheet the invoice screen prints, from the unsaved choices.
  */
-export function BillPreview({ business, design, logo, anchor }: { business: Business; design: BillDesign; logo: string | null; anchor: RefObject<HTMLElement | null> }) {
+export function BillPreview({ business, design, logo, signatureImage, anchor }: { business: Business; design: BillDesign; logo: string | null; signatureImage?: string | null; anchor: RefObject<HTMLElement | null> }) {
   const log = useSyncLog(business.id)
   const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined')
   // On phones the preview starts folded into a button so it does not cover the form.
@@ -111,12 +111,12 @@ export function BillPreview({ business, design, logo, anchor }: { business: Busi
   }, [anchor])
 
   // Changing any option replays a short highlight around the preview (a new key restarts the animation).
-  const signature = JSON.stringify(design) + (logo ?? '').length
+  const signature = JSON.stringify(design) + (logo ?? '').length + (signatureImage ?? '').length
 
   const doc = useMemo(() => {
     const invoice = sampleInvoice(business)
-    return invoiceSheet({ invoice, business, party: SAMPLE_PARTY, design, profile: billProfile(log.data?.records), logo, lines: SAMPLE_LINES })
-  }, [business, design, logo, log.data])
+    return invoiceSheet({ invoice, business, party: SAMPLE_PARTY, design, profile: billProfile(log.data?.records), logo, signatureImage, lines: SAMPLE_LINES })
+  }, [business, design, logo, signatureImage, log.data])
 
   const look = lookOf(design.theme_style)
   const natural = look === 'compact' ? 302 : 794

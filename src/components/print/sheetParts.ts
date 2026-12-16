@@ -1,4 +1,5 @@
 import type { Business } from '../../lib/api'
+import { readSignature } from '../../lib/signature'
 import { billProfile, designFromLog, lookOf, readLogo } from '../../lib/billDesign'
 import type { LogRecord } from '../../lib/syncLog'
 import type { SheetDoc } from './PrintSheet'
@@ -27,7 +28,7 @@ export function businessSheetParts(business: Business, records: LogRecord[] | un
     accent: design.primary_color_hex,
     look: look === 'compact' ? 'grid' : look,
     page: 'a4',
-    signature: { business: name, label: profile.signature, at: design.signature_placement },
+    signature: { business: name, label: profile.signature, at: design.signature_placement, image: readSignature(business.id) },
   }
   return parts
 }

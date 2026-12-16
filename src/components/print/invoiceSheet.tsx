@@ -1,6 +1,7 @@
 import type { Business, Invoice, InvoiceItem, Party } from '../../lib/api'
 import { lookOf, type BillDesign, type billProfile } from '../../lib/billDesign'
 import { STATE_CODES } from '../../lib/billing'
+import { readSignature } from '../../lib/signature'
 import { rupeesInWords } from '../../lib/amountWords'
 import type { SheetColumn, SheetDoc } from './PrintSheet'
 
@@ -10,7 +11,7 @@ const money = (paise = 0) => currency.format(paise / 100)
 const date = (value?: string | null) => value ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value)) : '—'
 
 export type InvoiceSheetInput = {
-  invoice: Invoice; business: Business; party?: Party; design: BillDesign; profile: ReturnType<typeof billProfile>; logo: string | null
+  invoice: Invoice; business: Business; party?: Party; design: BillDesign; profile: ReturnType<typeof billProfile>; logo: string | null; signatureImage?: string | null
   lines: InvoiceItem[]
 }
 
@@ -22,7 +23,7 @@ const placeName = (value?: string | null) => {
 }
 
 /** The printed tax invoice, laid out from the app's bill design settings. */
-export function invoiceSheet({ invoice, business, party, design, profile, logo, lines }: InvoiceSheetInput): SheetDoc {
+export function invoiceSheet({ invoice, business, party, design, profile, logo, lines, signatureImage }: InvoiceSheetInput): SheetDoc {
   const cancelled = invoice.status?.toLowerCase() === 'cancelled'
   const balance = Math.max(0, invoice.total - (invoice.amountPaid ?? 0))
   const tax = invoice.tax ?? (invoice.cgst ?? 0) + (invoice.sgst ?? 0) + (invoice.igst ?? 0)
@@ -123,7 +124,7 @@ export function invoiceSheet({ invoice, business, party, design, profile, logo, 
       rows: hsnRows.map(row => [row.hsn, money(row.taxable), `${row.rate}%`, ...(igst ? [money(row.tax)] : [money(half(row.tax)), money(row.tax - half(row.tax))]), money(row.tax)]),
       foot: ['Total', money(hsnTotal.taxable), '', ...(igst ? [money(hsnTotal.tax)] : [money(half(hsnTotal.tax)), money(hsnTotal.tax - half(hsnTotal.tax))]), money(hsnTotal.tax)],
     } : null,
-    signature: design.show_signature_box ? { business: sellerName, label: profile.signature, at: design.signature_placement } : null,
+    signature: design.show_signature_box ? { business: sellerName, label: profile.signature, at: design.signature_placement, image: signatureImage !== undefined ? signatureImage : readSignature(business.id) } : null,
     einvoice: invoice.irn && invoice.einvoiceStatus !== 'CNL' ? { irn: invoice.irn, ackNo: invoice.ackNo, ackDate: invoice.ackDate, qr: invoice.signedQrCode } : null,
     footer: 'Thank you for your business.',
   }

@@ -36,7 +36,7 @@ export type SheetDoc = {
   terms?: string | null
   declaration?: string | null
   hsn?: { head: string[]; rows: string[][]; foot?: string[] } | null
-  signature?: { business: string; label: string; at?: string } | null
+  signature?: { business: string; label: string; at?: string; image?: string | null } | null
   einvoice?: { irn: string; ackNo?: string | null; ackDate?: string | null; qr?: string | null } | null
   extra?: { label: string; value: string }[]
   footer?: string | null
@@ -108,7 +108,7 @@ export function DocumentSheet({ doc }: { doc: SheetDoc }) {
         {doc.terms && <div className="ps-block"><small>Terms &amp; conditions</small><p>{doc.terms}</p></div>}
         {doc.declaration && <div className="ps-block"><small>Declaration</small><p>{doc.declaration}</p></div>}
       </div>
-      {doc.signature && <div className="ps-sign"><small>For {doc.signature.business}</small><span className="ps-sign-space" /><b>{doc.signature.label}</b></div>}
+      {doc.signature && <div className="ps-sign"><small>For {doc.signature.business}</small>{doc.signature.image ? <span className="ps-sign-space ps-sign-has-image"><img src={doc.signature.image} alt="Signature" /></span> : <span className="ps-sign-space" />}<b>{doc.signature.label}</b></div>}
     </footer>}
 
     {doc.einvoice && <section className="ps-irn">

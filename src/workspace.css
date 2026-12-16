@@ -284,3 +284,7 @@
 .party-detail-modal .party-detail-list { max-height: none; overflow: visible; }
 
 .party-detail-modal > footer, .product-detail-modal > footer { flex-wrap: wrap; }
+
+/* Money figures stay on one line inside their card; lib/fitNumbers.ts shrinks them to fit. */
+.fit-num { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:has(> .fit-num) { min-width: 0; }

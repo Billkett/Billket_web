@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNaviga
 import { QueryClient, QueryClientProvider, useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowDownLeft, DatabaseBackup, History, BarChart3, Boxes, Building2, Check, ChevronDown, ChevronRight, ClipboardList, CornerDownLeft, CreditCard, FileCheck2, FileText, Landmark, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, Settings2, ShieldCheck, ShoppingCart, Users, Wallet, X } from 'lucide-react'
 import './styles.css'
+import { ADMIN_PANEL_PATH } from './lib/adminApi'
 import { api, ApiError, PLAN_REQUIRED_EVENT, type Business, type Session, type SubscriptionStatus } from './lib/api'
 import { useLiveUpdates } from './lib/liveUpdates'
 import { Login } from './features/auth/Login'
@@ -16,6 +17,7 @@ const PrivacyPage = lazy(() => import('./features/legal/PrivacyPage'))
 const TermsPage = lazy(() => import('./features/legal/TermsPage'))
 const AccountDeletionPage = lazy(() => import('./features/legal/AccountDeletionPage'))
 const DocsApp = lazy(() => import('./docs/DocsApp'))
+const AdminPanel = lazy(() => import('./features/admin/AdminPanel'))
 const SalesPage = lazy(() => import('./features/sales/SalesPage').then(module => ({ default: module.SalesPage })))
 const PartiesPage = lazy(() => import('./features/parties/PartiesPage').then(module => ({ default: module.PartiesPage })))
 const InventoryPage = lazy(() => import('./features/inventory/InventoryPage').then(module => ({ default: module.InventoryPage })))
@@ -136,6 +138,7 @@ function Application() {
   const elsewhere = siteRedirect(window.location.href)
   if (elsewhere) { window.location.replace(elsewhere); return null }
   // Billket Docs is public and static: it never needs sign-in or the Billket server.
+  if (loc.pathname.replace(/\/+$/, '') === ADMIN_PANEL_PATH) return <Suspense fallback={<PageSkeleton label="Loading" />}><AdminPanel /></Suspense>
   if (loc.pathname === '/docs' || loc.pathname.startsWith('/docs/')) return <Suspense fallback={<PageSkeleton label="Loading Billket Docs" />}><DocsApp /></Suspense>
   // Privacy, Terms and account deletion are public: no sign-in, no business needed.
   if (LEGAL_PATHS.has(loc.pathname)) return <Suspense fallback={<PageSkeleton label="Loading page" />}>

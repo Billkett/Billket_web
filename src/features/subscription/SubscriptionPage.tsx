@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isValidGstin } from '../../lib/gstin'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeCheck, CalendarClock, Check, CreditCard, Crown, FileText, Loader2, ShieldCheck, Sparkles, X } from 'lucide-react'
@@ -95,11 +96,17 @@ function Checkout({ business, tier, name, onClose, onDone }: { business: Busines
   const quote = useQuery<UpgradeQuote>({ queryKey: ['subscription-quote', business.id, tier], queryFn: () => api.subscriptionQuote(tier), staleTime: 0, retry: false })
   const [step, setStep] = useState<'idle' | 'paying' | 'verifying'>('idle')
   const [error, setError] = useState('')
+  // Asked here, on Billket's own screen, before Razorpay opens: we can check the GST number and keep it with the business.
+  const [hasGst, setHasGst] = useState(Boolean(business.gstin))
+  const [gstin, setGstin] = useState((business.gstin ?? '').toUpperCase())
+  const [referredBy, setReferredBy] = useState('')
+  const gstProblem = hasGst && gstin.trim() && !isValidGstin(gstin) ? 'Enter the 15-character GST number, for example 29ABCDE1234F1Z5.' : ''
   const pay = async () => {
+    if (gstProblem) { setError(gstProblem); return }
     setError(''); setStep('paying')
     try {
       await loadCheckout()
-      const order = await api.createSubscriptionOrder(business.id, tier)
+      const order = await api.createSubscriptionOrder(business.id, tier, { customerGstin: hasGst ? gstin.trim().toUpperCase() : undefined, referredBy: referredBy.trim() || undefined })
       const response = await new Promise<RazorpayResponse | null>((resolve, reject) => {
         const checkout = new window.Razorpay!({
           key: order.keyId, order_id: order.orderId, amount: order.amount, currency: order.currency, name: 'Billket', description: `${order.plan.name} — 1 year`,
@@ -122,6 +129,13 @@ function Checkout({ business, tier, name, onClose, onDone }: { business: Busines
   const busy = step !== 'idle'
   return <FormDialog title={`Upgrade to ${name}`} kicker="Subscription" icon={<Crown size={14}/>} width={480} busy={busy} busyLabel={step === 'verifying' ? 'Confirming payment…' : 'Opening payment…'} error={error || (quote.error ? 'Could not get the price for this plan. Try again.' : '')}
     submitLabel={q ? `Pay ${inr(q.netPayableInPaise / 100)}` : 'Pay'} submitDisabled={!q || q.netPayableInPaise <= 0} onClose={onClose} onSubmit={() => void pay()} footerNote="You’ll finish payment in Razorpay’s secure window.">
+    <div className="fd-full sub-extra">
+      <fieldset><legend>Do you have a GST number?</legend>
+        <label><input type="radio" name="has-gst" checked={!hasGst} onChange={() => setHasGst(false)} /> No</label>
+        <label><input type="radio" name="has-gst" checked={hasGst} onChange={() => setHasGst(true)} /> Yes</label></fieldset>
+      {hasGst && <label className="sub-field">GST number<input value={gstin} onChange={event => setGstin(event.target.value.toUpperCase())} maxLength={15} placeholder="29ABCDE1234F1Z5" autoComplete="off" aria-invalid={Boolean(gstProblem)} />{gstProblem && <em role="alert">{gstProblem}</em>}<small>It will be printed on your invoice.</small></label>}
+      <label className="sub-field">Who recommended Billket to you? <small>(optional)</small><input value={referredBy} onChange={event => setReferredBy(event.target.value)} maxLength={80} placeholder="Name of the person" /></label>
+    </div>
     <div className="fd-full sub-quote">
       {quote.isLoading ? <><Sk w="100%" h={18} /><Sk w="80%" h={18} /><Sk w="60%" h={26} r={8} /></>
         : q ? <>

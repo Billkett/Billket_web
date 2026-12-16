@@ -320,7 +320,7 @@ export const api = {
   downloadCloudBackup(id: string) { return request<{ backup?: CloudBackup & { base64Data?: string } }>(`/api/v1/backup/download/${encodeURIComponent(id)}`).then(data => data.backup ?? {} as CloudBackup & { base64Data?: string }) },
   subscriptionPlans() { return request<{ plans: ServerPlan[] }>('/api/v1/subscription/plans').then(data => data.plans ?? []) },
   subscriptionQuote(tier: string) { return request<UpgradeQuote>(`/api/v1/subscription/quote?tier=${encodeURIComponent(tier)}`) },
-  createSubscriptionOrder(businessId: string, tier: string) { return request<SubscriptionOrder>('/api/v1/subscription/create-order', { method: 'POST', body: JSON.stringify({ businessId, tier }) }) },
+  createSubscriptionOrder(businessId: string, tier: string, extra: { customerGstin?: string; referredBy?: string } = {}) { return request<SubscriptionOrder>('/api/v1/subscription/create-order', { method: 'POST', body: JSON.stringify({ businessId, tier, ...extra }) }) },
   verifySubscriptionPayment(input: { businessId: string; orderId: string; paymentId: string; signature: string }) { return request<{ success: boolean; tier: string; expiresAt?: string; planName?: string }>('/api/v1/subscription/verify-payment', { method: 'POST', body: JSON.stringify(input) }) },
   subscriptionStatus(businessId: string) { return request<SubscriptionStatus>(`/api/v1/subscription/status/${encodeURIComponent(businessId)}`) },
   async logout() { const session = readSession(); if (session?.token && API_BASE_URL && !session.staff) await request('/api/v1/auth/logout', { method: 'POST', body: '{}' }); persistSession(null) },

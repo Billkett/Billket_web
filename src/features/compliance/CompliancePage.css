@@ -151,3 +151,6 @@
   .print-root .ewb-print h3, .print-root .ewb-table th, .print-root .ewb-number em { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .print-root .ewb-table tr, .print-root .ewb-row { break-inside: avoid; }
 }
+
+.portal-switch { display: flex; gap: 8px; margin-top: 12px; }
+.portal-switch button { flex: 1; }

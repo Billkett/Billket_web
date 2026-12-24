@@ -7,7 +7,7 @@ import { api, type Session } from '../../lib/api'
 import { PrivacyPage } from './PrivacyPage'
 import { TermsPage } from './TermsPage'
 import { AccountDeletionPage } from './AccountDeletionPage'
-import { canonicalUrl, isLegalPublished, LEGAL_PATHS, missingOwnerFacts } from './legalConfig'
+import { canonicalUrl, isLegalPublished, LEGAL_OWNER_FACTS, LEGAL_PATHS, missingOwnerFacts } from './legalConfig'
 
 vi.mock('../../lib/api', () => {
   class ApiError extends Error {
@@ -45,33 +45,38 @@ describe('legal configuration', () => {
     expect([...LEGAL_PATHS].sort()).toEqual(['/account-deletion', '/privacy', '/terms'])
     expect(canonicalUrl('privacy')).toBe('https://billket.com/privacy')
   })
-  it('stays a draft until the owner supplies every missing fact', () => {
-    expect(missingOwnerFacts()).toContain('Operator legal name')
-    expect(missingOwnerFacts()).toContain('Refund policy')
-    expect(isLegalPublished()).toBe(false)
+  it('is published: every owner fact is filled in and approved', () => {
+    expect(missingOwnerFacts()).toEqual([])
+    expect(isLegalPublished()).toBe(true)
+  })
+  it('stays a draft if any owner fact goes missing', () => {
+    expect(missingOwnerFacts({ ...LEGAL_OWNER_FACTS, refundPolicy: null })).toContain('Refund policy')
+    expect(isLegalPublished({ ...LEGAL_OWNER_FACTS, refundPolicy: null })).toBe(false)
   })
 })
 
 describe('legal pages', () => {
   afterEach(cleanup)
 
-  it('privacy policy: heading, contents, draft notice, unfilled facts marked, not indexed while a draft', () => {
+  it('privacy policy: heading, contents, real operator details, no draft notice, indexed', () => {
     page(<PrivacyPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeTruthy()
-    expect(screen.getByText(/Draft — not yet in force/)).toBeTruthy()
+    expect(screen.queryByText(/Draft — not yet in force/)).toBeNull()
     expect(screen.getAllByRole('link', { name: /Who we share it with/ }).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Privacy contact email — to be confirmed/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Sri Bishwajit Dhar/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/to be confirmed/)).toBeNull()
     expect(screen.getAllByText(/Mumbai, India/).length).toBeGreaterThan(0)
     expect(document.title).toBe('Privacy Policy — Billket')
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://billket.com/privacy')
-    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow')
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index, follow')
   })
 
-  it('terms: states paid plans do not renew automatically and leaves refunds to the owner', () => {
+  it('terms: states paid plans do not renew automatically and the refund policy', () => {
     page(<TermsPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Terms of Service' })).toBeTruthy()
     expect(screen.getByText(/Plans do not renew automatically/)).toBeTruthy()
-    expect(screen.getByText(/Refund policy — to be confirmed/)).toBeTruthy()
+    expect(screen.getByText(/not refundable once a plan has been activated/)).toBeTruthy()
+    expect(screen.queryByText(/to be confirmed/)).toBeNull()
   })
 })
 

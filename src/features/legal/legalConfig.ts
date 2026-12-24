@@ -31,16 +31,16 @@ export type LegalOwnerFacts = {
 }
 
 export const LEGAL_OWNER_FACTS: LegalOwnerFacts = {
-  operatorName: null,
-  operatorType: null,
-  postalAddress: null,
-  supportEmail: null,
-  privacyEmail: null,
-  grievanceOfficerName: null,
-  grievanceOfficerEmail: null,
-  jurisdictionCity: null,
-  refundPolicy: null,
-  liabilityCap: null,
+  operatorName: 'Sri Bishwajit Dhar, trading as Billket',
+  operatorType: 'sole proprietorship, GSTIN 16GPZPD6335F2ZG',
+  postalAddress: 'Babur Bazar, Dharmanagar, North Tripura, Tripura 799253, India',
+  supportEmail: 'bishwajit@billket.com',
+  privacyEmail: 'bishwajit@billket.com',
+  grievanceOfficerName: 'Bishwajit Dhar',
+  grievanceOfficerEmail: 'bishwajit@billket.com',
+  jurisdictionCity: 'Dharmanagar, North Tripura, Tripura',
+  refundPolicy: 'Plans are paid in advance and are not refundable once a plan has been activated. If you were charged by mistake or twice for the same plan, write to us and we will correct it.',
+  liabilityCap: 'the total fees you paid to Billket in the 12 months before the claim arose',
 }
 
 export type LegalDocumentMeta = {
@@ -61,30 +61,30 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentMeta> = {
     path: '/privacy',
     title: 'Privacy Policy',
     description: 'How Billket collects, uses, shares, keeps and deletes personal data, and how to use your privacy rights.',
-    version: 'draft-2026-12-10',
-    effectiveDate: null,
-    lastUpdated: '2026-12-10',
-    history: [{ version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First draft, written from how Billket actually works. Awaiting owner details and legal review.' }],
+    version: '2026-12-24',
+    effectiveDate: '24 December 2026',
+    lastUpdated: '2026-12-24',
+    history: [{ version: '2026-12-24', date: '2026-12-24', summary: 'Published with the operator details, contact and grievance officer, refund policy and jurisdiction filled in.' }, { version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First draft, written from how Billket actually works. Awaiting owner details and legal review.' }],
   },
   terms: {
     id: 'terms',
     path: '/terms',
     title: 'Terms of Service',
     description: 'The agreement between Billket and the businesses that use it: accounts, plans and payments, acceptable use, data and liability.',
-    version: 'draft-2026-12-10',
-    effectiveDate: null,
-    lastUpdated: '2026-12-10',
-    history: [{ version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First draft. Awaiting owner decisions (refunds, jurisdiction, liability) and legal review.' }],
+    version: '2026-12-24',
+    effectiveDate: '24 December 2026',
+    lastUpdated: '2026-12-24',
+    history: [{ version: '2026-12-24', date: '2026-12-24', summary: 'Published with the operator details, contact and grievance officer, refund policy and jurisdiction filled in.' }, { version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First draft. Awaiting owner decisions (refunds, jurisdiction, liability) and legal review.' }],
   },
   'account-deletion': {
     id: 'account-deletion',
     path: '/account-deletion',
     title: 'Delete your Billket account',
     description: 'How to delete your Billket account and business data from the app or this website, what is deleted, and what Billket must keep.',
-    version: 'draft-2026-12-10',
-    effectiveDate: null,
-    lastUpdated: '2026-12-10',
-    history: [{ version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First version.' }],
+    version: '2026-12-24',
+    effectiveDate: '24 December 2026',
+    lastUpdated: '2026-12-24',
+    history: [{ version: '2026-12-24', date: '2026-12-24', summary: 'Published with the operator details, contact and grievance officer, refund policy and jurisdiction filled in.' }, { version: 'draft-2026-12-10', date: '2026-12-10', summary: 'First version.' }],
   },
 }
 
@@ -92,7 +92,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocumentMeta> = {
  * Turned on only after the owner has filled in every fact above and a lawyer
  * has reviewed the text. Until then the pages say they are drafts.
  */
-export const LEGAL_APPROVED = false
+export const LEGAL_APPROVED = true
 
 /** Minimum age to use Billket (Indian Contract Act s.11; DPDP Act s.9). Owner to confirm. */
 export const MINIMUM_AGE = 18
